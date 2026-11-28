@@ -2,6 +2,7 @@
 -- drawn in extra space added at the bottom of KOReader's file browser title bar.
 -- Above it, a clock/battery row and search box replace KOReader's title and icons.
 local _ = require("gettext")
+local T = require("ffi/util").template
 local logger = require("logger")
 local Settings = require("kinda/settings")
 
@@ -207,7 +208,19 @@ local function paint_top(tb, bb, x, y)
     local isz = S(22)
     local icon = IconWidget:new{ icon = "appbar.search", width = isz, height = isz }
     icon:paintTo(bb, x + r.x + S(14), y + r.y + math.floor((r.h - isz) / 2)); icon:free()
-    t = TextWidget:new{ text = _("Search your library"), face = Font:getFace("cfont", 17) }
+    -- in select mode, say so here (KOReader shows it in the title bar Kinda covers)
+    local label = _("Search your library")
+    local bold = false
+    local fm = chooser()
+    if fm and fm.selected_files then
+        local n = 0
+        for _ in pairs(fm.selected_files) do n = n + 1 end
+        label = n == 0 and _("Tap books to select them · ⋮ for actions")
+            or T(_("%1 selected · ⋮ for actions"), n)
+        bold = true
+    end
+    t = TextWidget:new{ text = label, face = Font:getFace("cfont", 17), bold = bold,
+        max_width = r.w - S(14) - isz - S(10) - S(14) }
     t:paintTo(bb, x + r.x + S(14) + isz + S(10), y + r.y + math.floor((r.h - t:getSize().h) / 2)); t:free()
     -- ⋮ (three dots)
     local m = L.more
@@ -229,7 +242,10 @@ local function top_tap(tb, ges)
         if fm.filesearcher then fm.filesearcher:onShowFileSearch() end
         return true
     elseif inside(L.more) then
-        if fm.onShowPlusMenu then fm:onShowPlusMenu() end
+        -- Kinda's drop-down; in select mode keep KOReader's (Delete/Move/Copy…)
+        if fm.selected_files or not require("kinda/library_menu").show(fm, (tb._kinda_y or 0) + L.more.y + L.more.h) then
+            if fm.onShowPlusMenu then fm:onShowPlusMenu() end
+        end
         return true
     end
 end
