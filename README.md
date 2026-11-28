@@ -17,7 +17,7 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - Tap a cover to open the book. Long-press a cover for KOReader's book menu.
 - **Bottom bar.** Home | current book cover | Library, on both Home and the Library. The cover sticks out above the bar. Tap it to carry on reading.
 - **Library**, which is KOReader's file browser restyled:
-  - The same clock row and search box as Home. ⋮ opens KOReader's folder menu.
+  - The same clock row and search box as Home. ⋮ opens a Kindle-style menu: Settings, Collections, Reading history, Select books, New folder, Go to top folder, Folder shortcuts, a random book and More options… (KOReader's folder menu).
   - **ALL | READING | FINISHED** quick filters.
   - **FILTER** by status (Unread, Reading, On hold, Finished).
   - **SORT** by title, author, series, recently read, date added or file name, with a reverse option.
@@ -39,7 +39,7 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
 - **Lock screen** (Kobo, Kindle, PocketBook): time, date and a short quote over KOReader's sleep screen, in black or white depending on the image behind. On Android the system draws the sleep screen, so it never appears there. **Preview lock screen** shows what it looks like on any device. *Only the preview has been tested; the real sleep screen has not been tried on a Kobo or Kindle yet.*
 - **Page turns.** Tapping just above the status bar turns the page: forward on the right, back on the far left.
 
-Every part can be switched off under **Settings → Appearance** (KOReader restarts to apply).
+Every part can be switched off under **Settings → Appearance** (KOReader restarts to apply). **Interface size** (Standard, Large, Extra large) makes the toolbar, Aa sheet, Settings, control centre and menus bigger or smaller.
 
 ## Install
 
