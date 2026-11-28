@@ -148,8 +148,8 @@ local function download_and_install(release)
     local DataStorage = require("datastorage")
     local zip = DataStorage:getDataDir() .. "/cache/kinda-update.zip"
     require("util").makePath(DataStorage:getDataDir() .. "/cache")
-    info(T(_("Downloading Kinda %1…"), release.version), 1)
-    UIManager:nextTick(function()
+    info(T(_("Downloading Kinda %1…"), release.version), 2)
+    UIManager:scheduleIn(0.5, function()
         local ok, err = fetch(release.url, zip)
         if not ok then
             info(T(_("The download failed: %1"), err))
@@ -217,8 +217,10 @@ end
 function M.check()
     local NetworkMgr = require("ui/network/manager")
     NetworkMgr:runWhenOnline(function()
-        info(_("Checking for updates…"), 1)
-        UIManager:nextTick(function()
+        info(_("Checking for updates…"), 2)
+        -- give the screen a moment to close the menu and show the message
+        -- before the (blocking) network request starts
+        UIManager:scheduleIn(0.5, function()
             local ok, err = pcall(check_now)
             if not ok then
                 logger.warn("Kinda: update check failed:", err)
