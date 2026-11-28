@@ -1,0 +1,75 @@
+# Kinda
+
+A Kindle-like home screen, library, reading toolbar, settings and control centre for [KOReader](https://koreader.rocks).
+Kinda is a plain KOReader plugin: no patches, no other plugins needed.
+
+| Home | Library | Reading toolbar | Aa |
+|---|---|---|---|
+| ![Home](screenshots/home.png) | ![Library](screenshots/library.png) | ![Toolbar](screenshots/toolbar.png) | ![Aa sheet](screenshots/aa-sheet.png) |
+
+## What it adds
+
+- **Home screen.** It opens when KOReader starts and when you close a book.
+  - Clock, battery and a search box.
+  - **Your library:** your current book plus your two most recent.
+  - **Up next:** your *To Be Read* collection, followed by unread books.
+  - **New in your library:** the five newest books.
+  - Tap a cover to open the book. Long-press a cover for KOReader's book menu.
+- **Bottom bar.** Home | current book cover | Library, on both Home and the Library. The cover sticks out above the bar. Tap it to carry on reading.
+- **Library**, which is KOReader's file browser restyled:
+  - The same clock row and search box as Home. ⋮ opens KOReader's folder menu.
+  - **ALL | READING | FINISHED** quick filters.
+  - **FILTER** by status (Unread, Reading, On hold, Finished).
+  - **SORT** by title, author, series, recently read, date added or file name, with a reverse option.
+  - A scrollbar and page number replace the arrow buttons. Tap the bar to jump, or swipe to turn pages.
+- **Reading toolbar.** Tap the middle or top of a page to open it.
+  - **Top:** ‹ Home, **Aa**, Go To, Pages, Search, Bookmark and ⋮ (Settings).
+  - **Bottom:** chapter, page and %, time left in the chapter (from KOReader's reading statistics, or pages left), and a page slider with a tick at each chapter.
+  - Tap the page or press Back to close it.
+- **Aa**, in four tabs:
+  - **Themes:** save the current look (font, size, spacing, margins, boldness) under a name and switch between looks.
+  - **Font:** every font shown in its own typeface, size A− / A+, boldness.
+  - **Layout:** line spacing, margins, left or justified text.
+  - **More:** hyphenation, publisher fonts, publisher styles.
+  - Changes are saved per book.
+- **Go To.** A contents list with your current chapter in bold and marked in the margin. **Page…** jumps to a page number.
+- **Page browser.** Swipe up from the bottom of a page (or tap Pages in the toolbar) for a 3×3 grid of page thumbnails.
+- **Control centre.** Swipe down from the top edge, in a book, on Home or in the Library: Wi-Fi, Dark mode, Rotate, Refresh (clears ghosting), Sync (when Progress sync is set up) and Settings. On Android the Wi-Fi button opens Android's Wi-Fi settings, because KOReader can't switch Wi-Fi itself there.
+- **Settings.** A flat list instead of KOReader's tabbed menu: Wi-Fi and Sync, Appearance, Screen, Reading, Library, Search and Lookup, Tools, Device, and **All settings** (KOReader's original menu). Inner pages use switches, ✓ and ›. The search button finds any setting by name. Every entry is KOReader's own setting.
+- **Lock screen** (Kobo, Kindle, PocketBook): time, date and a short quote over KOReader's sleep screen, in black or white depending on the image behind. On Android the system draws the sleep screen, so it never appears there. **Preview lock screen** shows what it looks like on any device. *Only the preview has been tested; the real sleep screen has not been tried on a Kobo or Kindle yet.*
+- **Page turns.** Tapping just above the status bar turns the page: forward on the right, back on the far left.
+
+Every part can be switched off under **Settings → Appearance** (KOReader restarts to apply).
+
+## Install
+
+1. Download `kinda.koplugin` (or the release zip and unzip it).
+2. Copy the `kinda.koplugin` folder into KOReader's `plugins` folder:
+   - Android: `koreader/plugins/` on internal storage
+   - Kobo: `.adds/koreader/plugins/`
+   - Kindle: `koreader/plugins/`
+   - PocketBook: `applications/koreader/plugins/`
+3. Restart KOReader.
+
+Tested on KOReader 2026.07 (Android, F-Droid build) on a 6" black-and-white e-ink tablet, 758×1024.
+
+### Using ZenOS or another UI plugin?
+
+Plugins that replace KOReader's home screen, navbar or reader menus (for example ZenOS or SimpleUI) clash with Kinda. Disable them first under **Tools → More tools → Plugin management**, then restart.
+
+## Notes
+
+- **Portrait only:** Home and the bottom bar are designed for portrait. In landscape you get the normal Library and reader, with the filter row and toolbar still available.
+- **Covers:** come from KOReader's CoverBrowser plugin (on by default). Books without a cover show their title instead.
+- **KOReader's main menu:** Settings → All settings.
+- **Corners:** taps in the very corners of a page go to KOReader's corner gestures, if you've set any.
+- **Inspiration:** the Settings page, control centre, Aa tabs and page browser follow ideas from [kindleui.koplugin](https://github.com/hhoangg/kindleui.koplugin). Kinda contains none of its code.
+- **Undo:** to get KOReader's original look back, turn the features off under **Tools → Kinda**, or delete the `kinda.koplugin` folder.
+
+## Licence
+
+Kinda is released under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any **non-commercial** purpose. Commercial use is not allowed.
+
+KOReader itself is licensed under AGPL-3.0, which is a different licence. Kinda is a separate plugin that doesn't include any KOReader code. If you redistribute Kinda together with KOReader, check that what you are doing fits both licences.
+
+Kinda is an independent project. It is not affiliated with, endorsed by, or connected to Amazon or Kindle. "Kindle" is a trademark of Amazon.com, Inc. or its affiliates and is used here only to describe the style.

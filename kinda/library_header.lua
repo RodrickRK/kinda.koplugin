@@ -1,0 +1,290 @@
+-- Library header: ALL | READING | FINISHED on the left, FILTER  SORT on the right,
+-- drawn in extra space added at the bottom of KOReader's file browser title bar.
+-- Above it, a clock/battery row and search box replace KOReader's title and icons.
+local _ = require("gettext")
+local logger = require("logger")
+local Settings = require("kinda/settings")
+
+local M = {}
+
+local STATUS = {
+    { key = "new",       label = _("Unread") },
+    { key = "reading",   label = _("Reading") },
+    { key = "abandoned", label = _("On hold") },
+    { key = "complete",  label = _("Finished") },
+}
+local QUICK = { { key = nil, label = _("ALL") }, { key = "reading", label = _("READING") },
+                { key = "complete", label = _("FINISHED") } }
+local SORT = {
+    { key = "title",   label = _("Title") },
+    { key = "authors", label = _("Author") },
+    { key = "series",  label = _("Series") },
+    { key = "access",  label = _("Recently read") },
+    { key = "date",    label = _("Date added") },
+    { key = "strcoll", label = _("File name") },
+}
+
+local function height()
+    return require("device").screen:scaleBySize(40)
+end
+
+local function current_status()
+    local FileChooser = require("ui/widget/filechooser")
+    local st = FileChooser.show_filter and FileChooser.show_filter.status
+    if type(st) ~= "table" then return nil end
+    local found
+    for k, v in pairs(st) do
+        if v then
+            if found then return "multi" end
+            found = k
+        end
+    end
+    return found
+end
+
+local function chooser()
+    local FileManager = require("apps/filemanager/filemanager")
+    local fm = FileManager.instance
+    return fm, fm and fm.file_chooser
+end
+
+local function refresh()
+    local _fm, fc = chooser()
+    if not fc then return end
+    if fc.clearSortingCache then pcall(fc.clearSortingCache, fc) end
+    fc:refreshPath()
+end
+
+local header_tb
+local rebuild
+
+local function set_status(key)
+    local FileChooser = require("ui/widget/filechooser")
+    FileChooser.show_filter = FileChooser.show_filter or {}
+    FileChooser.show_filter.status = key and { [key] = true } or nil
+    G_reader_settings:saveSetting("show_filter", FileChooser.show_filter)
+    refresh()
+    rebuild()
+end
+
+local function choose(title, items)
+    local UIManager = require("ui/uimanager")
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local buttons = {}
+    for _, it in ipairs(items) do
+        table.insert(buttons, {{
+            text = it.text .. (it.checked and "  ✓" or ""),
+            align = "left",
+            callback = function() UIManager:close(dialog); it.callback() end,
+        }})
+    end
+    dialog = ButtonDialog:new{ title = title, title_align = "center", buttons = buttons }
+    UIManager:show(dialog)
+end
+
+local function show_filter()
+    local cur = current_status()
+    local items = {{ text = _("All"), checked = cur == nil, callback = function() set_status(nil) end }}
+    for _, s in ipairs(STATUS) do
+        items[#items + 1] = { text = s.label, checked = cur == s.key,
+                              callback = function() set_status(s.key) end }
+    end
+    choose(_("Filter"), items)
+end
+
+local function show_sort()
+    local cur = G_reader_settings:readSetting("collate", "strcoll")
+    local items = {}
+    for _, s in ipairs(SORT) do
+        items[#items + 1] = { text = s.label, checked = cur == s.key, callback = function()
+            G_reader_settings:saveSetting("collate", s.key); refresh()
+        end }
+    end
+    items[#items + 1] = { text = _("Reverse order"), checked = G_reader_settings:isTrue("reverse_collate"),
+        callback = function() G_reader_settings:flipNilOrFalse("reverse_collate"); refresh() end }
+    choose(_("Sort by"), items)
+end
+
+local function build(width)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Font = require("ui/font")
+    local Geom = require("ui/geometry")
+    local Size = require("ui/size")
+    local Button = require("ui/widget/button")
+    local TextWidget = require("ui/widget/textwidget")
+    local HorizontalGroup = require("ui/widget/horizontalgroup")
+    local HorizontalSpan = require("ui/widget/horizontalspan")
+    local OverlapGroup = require("ui/widget/overlapgroup")
+    local LeftContainer = require("ui/widget/container/leftcontainer")
+    local RightContainer = require("ui/widget/container/rightcontainer")
+    local Screen = require("device").screen
+
+    local h = height()
+    local pad = math.floor(Screen:getWidth() * 0.042) - Size.padding.small
+    local cur = current_status()
+    local function btn(text, bold, cb)
+        return Button:new{ text = text, text_font_face = "cfont", text_font_size = 17,
+            text_font_bold = bold == true, bordersize = 0, radius = 0, padding = Size.padding.small,
+            margin = 0, height = h, callback = cb }
+    end
+    local function sep()
+        return TextWidget:new{ text = " | ", face = Font:getFace("cfont", 17), fgcolor = Blitbuffer.COLOR_DARK_GRAY }
+    end
+
+    local left = HorizontalGroup:new{ align = "center", HorizontalSpan:new{ width = pad } }
+    for i, q in ipairs(QUICK) do
+        if i > 1 then table.insert(left, sep()) end
+        table.insert(left, btn(q.label, cur == q.key, function() set_status(q.key) end))
+    end
+    local custom = cur and cur ~= "reading" and cur ~= "complete"
+    local right = HorizontalGroup:new{
+        align = "center",
+        btn((custom and "● " or "") .. _("FILTER"), custom, show_filter),
+        HorizontalSpan:new{ width = Screen:scaleBySize(6) },
+        btn(_("SORT"), false, show_sort),
+        HorizontalSpan:new{ width = pad },
+    }
+    local dimen = Geom:new{ w = width, h = h }
+    return OverlapGroup:new{ dimen = dimen,
+        LeftContainer:new{ dimen = dimen, left }, RightContainer:new{ dimen = dimen, right } }
+end
+
+local function place(tb)
+    local width = tb.width or require("device").screen:getWidth()
+    if tb._kinda_header then
+        for i = #tb, 1, -1 do if tb[i] == tb._kinda_header then table.remove(tb, i) end end
+        tb._kinda_header:free()
+    end
+    local header = build(width)
+    header.overlap_offset = { 0, tb.titlebar_height - height() }
+    tb._kinda_header = header
+    table.insert(tb, header)
+    header_tb = tb
+end
+
+-- ---------------------------------------------------------------- top area
+-- Replaces KOReader's title, folder line and home/+ icons with a Kindle-like
+-- clock/battery row and a search box (⋮ opens KOReader's + menu).
+local function top_layout(tb)
+    local Screen = require("device").screen
+    local S = function(v) return Screen:scaleBySize(v) end
+    local sw = tb.width or Screen:getWidth()
+    local pad = math.floor(sw * 0.042)
+    local zone = tb.titlebar_height - height()
+    local status_h = S(30)
+    local search_h = math.min(S(44), zone - status_h - S(6))
+    local more_w = S(40)
+    return {
+        pad = pad, zone = zone, status_h = status_h,
+        search = { x = pad, y = status_h + S(2), w = sw - 2 * pad - more_w - S(8), h = search_h },
+        more = { x = sw - pad - more_w, y = status_h, w = more_w + pad, h = search_h + S(4) },
+    }
+end
+
+local function paint_top(tb, bb, x, y)
+    local Blitbuffer = require("ffi/blitbuffer")
+    local Device = require("device")
+    local Font = require("ui/font")
+    local IconWidget = require("ui/widget/iconwidget")
+    local TextWidget = require("ui/widget/textwidget")
+    local S = function(v) return Device.screen:scaleBySize(v) end
+    local L = top_layout(tb)
+    local sw = tb.width or Device.screen:getWidth()
+    bb:paintRect(x, y, sw, L.zone, Blitbuffer.COLOR_WHITE)
+    local f = Font:getFace("cfont", 15)
+    local ty = y + math.floor((L.status_h - S(18)) / 2)
+    local t = TextWidget:new{ text = os.date(G_reader_settings:isTrue("twelve_hour_clock") and "%I:%M %p" or "%H:%M"), face = f }
+    t:paintTo(bb, x + L.pad, ty); t:free()
+    local power = Device:getPowerDevice()
+    local cap = power and power.getCapacity and power:getCapacity()
+    if cap then
+        t = TextWidget:new{ text = cap .. "%", face = f }
+        t:paintTo(bb, x + sw - L.pad - t:getSize().w, ty); t:free()
+    end
+    local r = L.search
+    bb:paintBorder(x + r.x, y + r.y, r.w, r.h, S(2), Blitbuffer.COLOR_BLACK, math.floor(r.h / 2))
+    local isz = S(22)
+    local icon = IconWidget:new{ icon = "appbar.search", width = isz, height = isz }
+    icon:paintTo(bb, x + r.x + S(14), y + r.y + math.floor((r.h - isz) / 2)); icon:free()
+    t = TextWidget:new{ text = _("Search your library"), face = Font:getFace("cfont", 17) }
+    t:paintTo(bb, x + r.x + S(14) + isz + S(10), y + r.y + math.floor((r.h - t:getSize().h) / 2)); t:free()
+    -- ⋮ (three dots)
+    local m = L.more
+    local cx = x + m.x + math.floor((m.w - L.pad) / 2)
+    local dot = S(5)
+    for i = -1, 1 do
+        bb:paintRoundedRect(cx - math.floor(dot / 2), y + r.y + math.floor(r.h / 2) + i * S(9) - math.floor(dot / 2),
+            dot, dot, Blitbuffer.COLOR_BLACK, math.floor(dot / 2))
+    end
+end
+
+local function top_tap(tb, ges)
+    local L = top_layout(tb)
+    local px, py = ges.pos.x - (tb._kinda_x or 0), ges.pos.y - (tb._kinda_y or 0)
+    local function inside(r) return px >= r.x and px < r.x + r.w and py >= r.y and py < r.y + r.h end
+    local fm = chooser()
+    if not fm then return end
+    if inside(L.search) then
+        if fm.filesearcher then fm.filesearcher:onShowFileSearch() end
+        return true
+    elseif inside(L.more) then
+        if fm.onShowPlusMenu then fm:onShowPlusMenu() end
+        return true
+    end
+end
+
+local function take_over_top(tb)
+    local orig_paint = tb.paintTo
+    tb.paintTo = function(self, bb, x, y)
+        self._kinda_x, self._kinda_y = x, y
+        orig_paint(self, bb, x, y)
+        paint_top(self, bb, x, y)
+    end
+    local orig_handle = tb.handleEvent
+    tb.handleEvent = function(self, ev)
+        local ges = ev.handler == "onGesture" and ev.args and ev.args[1]
+        if ges and ges.pos and self._kinda_y then
+            local py = ges.pos.y - self._kinda_y
+            if py >= 0 and py < top_layout(self).zone then
+                -- search box and ⋮ are ours; anything else skips KOReader's hidden
+                -- title icons and goes on to the file browser (e.g. its top menu)
+                if ges.ges == "tap" and top_tap(self, ges) then return true end
+                return false
+            end
+        end
+        return orig_handle(self, ev)
+    end
+end
+
+rebuild = function()
+    if not header_tb then return end
+    pcall(place, header_tb)
+    local fm = chooser()
+    if fm then require("ui/uimanager"):setDirty(fm.show_parent or fm, "ui") end
+end
+
+function M.install()
+    local TitleBar = require("ui/widget/titlebar")
+    local orig_new = TitleBar.new
+    TitleBar.new = function(cls, t, ...)
+        local is_fm = false
+        if type(t) == "table" and Settings.get("library_header") then
+            local info = debug.getinfo(2, "S")
+            is_fm = (info and info.source or ""):find("apps/filemanager/filemanager%.lua$") ~= nil
+        end
+        if is_fm then -- room for the header row, and a full-size search box above it
+            t.bottom_v_padding = (t.bottom_v_padding or 0) + height() + require("device").screen:scaleBySize(14)
+        end
+        local tb = orig_new(cls, t, ...)
+        if is_fm then
+            local ok, err = pcall(place, tb)
+            if not ok then logger.warn("Kinda: library header failed:", err) end
+            ok, err = pcall(take_over_top, tb)
+            if not ok then logger.warn("Kinda: library top failed:", err) end
+        end
+        return tb
+    end
+end
+
+return M

@@ -1,0 +1,35 @@
+-- Kinda settings, stored in G_reader_settings under "kinda".
+local M = {}
+
+M.DEFAULTS = {
+    reader_gestures = true, -- centre tap menu + bottom-strip page turn
+    library_header  = true, -- ALL | READING | FINISHED ... FILTER  SORT
+    home            = true, -- Kindle-like Home screen (v0.2)
+    navbar          = true, -- Home | cover | Library bar (v0.3)
+    toolbar         = true, -- Kindle-like reading toolbar (v0.4)
+    control_centre  = true, -- swipe down from the top: Wi-Fi, dark mode, rotate, refresh
+    lock_screen     = true, -- clock, date and quote over the sleep screen (Kobo/Kindle)
+    settings_page   = true, -- Kindle-like Settings list instead of KOReader's menu
+}
+
+local function store()
+    return G_reader_settings:readSetting("kinda") or {}
+end
+
+function M.get(key)
+    local v = store()[key]
+    if v == nil then return M.DEFAULTS[key] end
+    return v
+end
+
+function M.set(key, value)
+    local t = store()
+    t[key] = value
+    G_reader_settings:saveSetting("kinda", t)
+end
+
+function M.toggle(key)
+    M.set(key, not M.get(key))
+end
+
+return M

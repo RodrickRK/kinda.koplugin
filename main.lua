@@ -1,0 +1,89 @@
+--[[
+Kinda — a Kindle-like home, library and reading toolbar for KOReader.
+Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE).
+
+Features (each can be turned off under Tools → Kinda):
+  * Reader gestures: centre tap opens the reading menu; bottom strip turns pages.
+  * Library header:  ALL | READING | FINISHED  …  FILTER  SORT  on the file browser.
+  * Home screen:     search, Your library, Up next, New in your library.
+  * Bottom bar:      Home | current book cover | Library.
+  * Reading toolbar: centre tap shows Home, Aa, Go To, Search, Bookmark, menu and a page slider.
+]]
+local WidgetContainer = require("ui/widget/container/widgetcontainer")
+local UIManager = require("ui/uimanager")
+local logger = require("logger")
+local _ = require("gettext")
+
+local Settings = require("kinda/settings")
+
+-- Class-level hooks are installed once, when the plugin is first loaded.
+local installed = false
+local function install_once()
+    if installed then return end
+    installed = true
+    local ok, err = pcall(function() require("kinda/library_header").install() end)
+    if not ok then logger.warn("Kinda: library header not installed:", err) end
+    ok, err = pcall(function() require("kinda/home").install() end)
+    if not ok then logger.warn("Kinda: home not installed:", err) end
+    ok, err = pcall(function() require("kinda/reader").install_quiet_open() end)
+    if not ok then logger.warn("Kinda: quiet open not installed:", err) end
+    ok, err = pcall(function() require("kinda/library_pager").install() end)
+    if not ok then logger.warn("Kinda: library pager not installed:", err) end
+    ok, err = pcall(function() require("kinda/settings_page").install() end)
+    if not ok then logger.warn("Kinda: settings page not installed:", err) end
+    ok, err = pcall(function() require("kinda/control_centre").install() end)
+    if not ok then logger.warn("Kinda: control centre not installed:", err) end
+    ok, err = pcall(function() require("kinda/lock_screen").install() end)
+    if not ok then logger.warn("Kinda: lock screen not installed:", err) end
+    ok, err = pcall(function() require("kinda/navbar").install() end)
+    if not ok then logger.warn("Kinda: navbar not installed:", err) end
+end
+install_once()
+
+local Kinda = WidgetContainer:extend{
+    name = "kinda",
+}
+
+function Kinda:init()
+    if self.ui and self.ui.menu then self.ui.menu:registerToMainMenu(self) end
+    if self.ui and self.ui.document and Settings.get("reader_gestures") then
+        require("kinda/reader").install(self.ui)
+    end
+    -- The file browser was just created (startup, or back from a book): show Home.
+    if self.ui and not self.ui.document and Settings.get("home") then
+        UIManager:nextTick(function() require("kinda/home").show() end)
+    end
+end
+
+function Kinda:addToMainMenu(menu_items)
+    local function toggle(key, text)
+        return {
+            text = text,
+            checked_func = function() return Settings.get(key) end,
+            callback = function()
+                Settings.toggle(key)
+                UIManager:askForRestart()
+            end,
+        }
+    end
+    menu_items.kinda = {
+        text = _("Kinda"),
+        sorting_hint = "tools",
+        sub_item_table = {
+            toggle("reader_gestures", _("Reader gestures (centre tap menu)")),
+            toggle("library_header", _("Library header (filter and sort)")),
+            toggle("home", _("Home screen")),
+            toggle("navbar", _("Bottom bar (Home, book cover, Library)")),
+            toggle("toolbar", _("Reading toolbar (centre tap)")),
+            toggle("settings_page", _("Kindle-style Settings page")),
+            toggle("control_centre", _("Control centre (swipe down from the top)")),
+            toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),
+            {
+                text = _("Preview lock screen"),
+                callback = function() require("kinda/lock_screen").preview() end,
+            },
+        },
+    }
+end
+
+return Kinda

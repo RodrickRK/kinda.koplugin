@@ -1,0 +1,213 @@
+-- Kinda control centre: swipe down from the top edge (in a book, on Home or in the
+-- Library) for device controls, like a Kindle. No light sliders: built for e-ink
+-- devices with or without a frontlight, it only shows what KOReader can do.
+--   clock · battery
+--   ( Wi-Fi ) ( Dark mode ) ( Rotate ) ( Refresh ) ( Sync* ) ( Settings )
+-- * Sync only when KOReader's Progress sync is set up and a book is open.
+local Blitbuffer = require("ffi/blitbuffer")
+local Device = require("device")
+local Event = require("ui/event")
+local Font = require("ui/font")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local IconWidget = require("ui/widget/iconwidget")
+local InputContainer = require("ui/widget/container/inputcontainer")
+local TextWidget = require("ui/widget/textwidget")
+local UIManager = require("ui/uimanager")
+local _ = require("gettext")
+local logger = require("logger")
+
+local Screen = Device.screen
+local function S(v) return Screen:scaleBySize(v) end
+
+local M = {}
+local current
+
+local function active_ui()
+    local ReaderUI = require("apps/reader/readerui")
+    local FileManager = require("apps/filemanager/filemanager")
+    return ReaderUI.instance or FileManager.instance
+end
+
+local function wifi_on()
+    local ok, NetworkMgr = pcall(require, "ui/network/manager")
+    return ok and NetworkMgr:isWifiOn() and true or false
+end
+
+local function sync_ready()
+    local ui = active_ui()
+    local ks = ui and ui.document and ui.kosync
+    return ks and ks.settings and ks.settings.userkey and true or false
+end
+
+-- Each button: label, icon, state() (toggles only), run(), keep_open
+local function buttons()
+    local list = {
+        { label = _("Wi-Fi"), icon = "wifi", state = wifi_on, run = function()
+            local NetworkMgr = require("ui/network/manager")
+            if wifi_on() then NetworkMgr:toggleWifiOff(nil, true) else NetworkMgr:toggleWifiOn(nil, false, true) end
+        end },
+        { label = _("Dark mode"), icon = "appbar.contrast", keep_open = true,
+          state = function() return G_reader_settings:isTrue("night_mode") end,
+          run = function() local ui = active_ui(); if ui then ui:handleEvent(Event:new("ToggleNightMode")) end end },
+        { label = _("Rotate"), icon = "appbar.rotation", run = function()
+            local ui = active_ui(); if ui then ui:handleEvent(Event:new("IterateRotation")) end
+        end },
+        { label = _("Refresh"), icon = "cre.render.reload", run = function()
+            UIManager:setDirty(nil, "full")
+        end },
+    }
+    if sync_ready() then
+        list[#list + 1] = { label = _("Sync"), icon = "check", run = function()
+            local ui = active_ui(); if ui then ui:handleEvent(Event:new("KOSyncPullProgress")) end
+        end }
+    end
+    list[#list + 1] = { label = _("Settings"), icon = "appbar.settings", run = function()
+        require("kinda/settings_page").show()
+    end }
+    return list
+end
+
+-- ---------------------------------------------------------------- widget
+local Panel = InputContainer:extend{ name = "kinda_control_centre" }
+
+function Panel:init()
+    local sw, sh = Screen:getWidth(), Screen:getHeight()
+    self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
+    self.pad = math.floor(sw * 0.042)
+    self.status_h = S(34)
+    self.buttons = buttons()
+    local n = #self.buttons
+    self.slot_w = math.floor((sw - 2 * self.pad) / n)
+    self.circle = math.min(S(58), self.slot_w - S(14))
+    self.label_h = S(44)
+    self.row_y = self.status_h + S(18)
+    self.panel_h = self.row_y + self.circle + S(6) + self.label_h + S(26)
+    self.ges_events = {
+        Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
+        Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
+    }
+    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
+end
+
+function Panel:paintTo(bb, x, y)
+    local sw = self.dimen.w
+    bb:paintRect(x, y, sw, self.panel_h, Blitbuffer.COLOR_WHITE)
+    -- clock and battery
+    local f = Font:getFace("cfont", 16)
+    local t = TextWidget:new{ text = os.date(G_reader_settings:isTrue("twelve_hour_clock") and "%I:%M %p" or "%H:%M"),
+        face = f, bold = true }
+    local ty = y + math.floor((self.status_h - t:getSize().h) / 2) + S(4)
+    t:paintTo(bb, x + self.pad, ty); t:free()
+    local power = Device:getPowerDevice()
+    local cap = power and power.getCapacity and power:getCapacity()
+    if cap then
+        t = TextWidget:new{ text = cap .. "%", face = f, bold = true }
+        t:paintTo(bb, x + sw - self.pad - t:getSize().w, ty); t:free()
+    end
+    -- buttons
+    local lf = Font:getFace("cfont", 13)
+    local sf = Font:getFace("cfont", 12)
+    local c = self.circle
+    for i, b in ipairs(self.buttons) do
+        local sx = x + self.pad + (i - 1) * self.slot_w
+        local cx = sx + math.floor((self.slot_w - c) / 2)
+        local cy = y + self.row_y
+        local on = b.state and b.state()
+        if on then
+            bb:paintRoundedRect(cx, cy, c, c, Blitbuffer.COLOR_BLACK, math.floor(c / 2))
+        else
+            bb:paintBorder(cx, cy, c, c, S(2), Blitbuffer.COLOR_BLACK, math.floor(c / 2))
+        end
+        local isz = math.floor(c * 0.5)
+        local ic = IconWidget:new{ icon = b.icon, width = isz, height = isz, invert = on and true or nil }
+        ic:paintTo(bb, cx + math.floor((c - isz) / 2), cy + math.floor((c - isz) / 2)); ic:free()
+        local lt = TextWidget:new{ text = b.label, face = lf, max_width = self.slot_w - S(4) }
+        local ly = cy + c + S(6)
+        lt:paintTo(bb, sx + math.floor((self.slot_w - lt:getSize().w) / 2), ly)
+        local lh = lt:getSize().h
+        lt:free()
+        if b.state then
+            local st = TextWidget:new{ text = on and _("On") or _("Off"), face = sf,
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY }
+            st:paintTo(bb, sx + math.floor((self.slot_w - st:getSize().w) / 2), ly + lh)
+            st:free()
+        end
+    end
+    -- bottom edge and handle
+    bb:paintRect(x, y + self.panel_h - S(3), sw, S(3), Blitbuffer.COLOR_BLACK)
+    local hw = S(56)
+    bb:paintRoundedRect(x + math.floor((sw - hw) / 2), y + self.panel_h - S(14), hw, S(5),
+        Blitbuffer.COLOR_DARK_GRAY, S(2))
+end
+
+function Panel:button_at(pos)
+    if pos.y < self.row_y - S(6) or pos.y > self.row_y + self.circle + S(6) + self.label_h then return end
+    local i = math.floor((pos.x - self.pad) / self.slot_w) + 1
+    return self.buttons[i]
+end
+
+function Panel:onTap(_, ges)
+    if ges.pos.y > self.panel_h then self:close(); return true end
+    local b = self:button_at(ges.pos)
+    if not b then return true end
+    if b.keep_open then
+        local ok, err = pcall(b.run)
+        if not ok then logger.warn("Kinda: control centre:", err) end
+        UIManager:setDirty("all", "ui")
+    else
+        self:close()
+        UIManager:nextTick(function()
+            local ok, err = pcall(b.run)
+            if not ok then logger.warn("Kinda: control centre:", err) end
+        end)
+    end
+    return true
+end
+
+function Panel:onSwipe(_, ges)
+    if ges.direction == "north" then self:close() end
+    return true
+end
+
+function Panel:onClose() self:close(); return true end
+
+function Panel:close()
+    if current == self then current = nil end
+    UIManager:close(self, "ui", Geom:new{ x = 0, y = 0, w = self.dimen.w, h = self.panel_h })
+end
+
+function Panel:onCloseWidget()
+    if current == self then current = nil end
+end
+
+-- ---------------------------------------------------------------- public
+function M.enabled() return require("kinda/settings").get("control_centre") end
+
+function M.show()
+    if current then return true end
+    local ok, p = pcall(Panel.new, Panel, {})
+    if not ok then
+        logger.warn("Kinda: control centre failed:", p)
+        return false
+    end
+    current = p
+    UIManager:show(p, "ui", Geom:new{ x = 0, y = 0, w = p.dimen.w, h = p.panel_h })
+    return true
+end
+
+function M.is_shown() return current ~= nil end
+
+--- Library: swipe down at the top opens the control centre (tap still opens Settings).
+function M.install()
+    local FileManagerMenu = require("apps/filemanager/filemanagermenu")
+    local orig_swipe = FileManagerMenu.onSwipeShowMenu
+    FileManagerMenu.onSwipeShowMenu = function(self, ges, ...)
+        if M.enabled() and ges and ges.direction == "south" then
+            if M.show() then return true end
+        end
+        return orig_swipe(self, ges, ...)
+    end
+end
+
+return M
