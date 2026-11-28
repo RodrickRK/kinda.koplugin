@@ -23,7 +23,8 @@ local T = require("ffi/util").template
 local logger = require("logger")
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 local current
@@ -128,7 +129,7 @@ local function text_button(text, cb, parent, opts)
         text = text, callback = cb, show_parent = parent,
         bordersize = opts.border and S(1) or 0, radius = opts.border and S(6) or nil,
         padding = S(6), padding_h = S(10),
-        text_font_size = opts.size or 17, text_font_bold = opts.bold == true,
+        text_font_size = F(opts.size or 17), text_font_bold = opts.bold == true,
         width = opts.width,
     }
 end
@@ -161,7 +162,7 @@ function Toolbar:build_top()
         left, HorizontalSpan:new{ width = math.max(0, gap) }, right,
     }
     local title = ui.doc_props and (ui.doc_props.display_title or ui.doc_props.title) or ""
-    local title_w = TextWidget:new{ text = title, face = Font:getFace("cfont", 14),
+    local title_w = TextWidget:new{ text = title, face = Font:getFace("cfont", F(14)),
         max_width = sw - 2 * self.pad }
     return FrameContainer:new{
         bordersize = 0, background = Blitbuffer.COLOR_WHITE,
@@ -180,7 +181,7 @@ function Toolbar:build_progress()
     local W = sw - 2 * self.pad
     local page, total = self:page_info()
     local chapter = self.ui.toc and self.ui.toc:getTocTitleOfCurrentPage() or ""
-    local f = Font:getFace("cfont", 15)
+    local f = Font:getFace("cfont", F(15))
     local pct = total > 0 and math.floor(page / total * 100 + 0.5) or 0
     local info = TextWidget:new{ text = T(_("Page %1 of %2 · %3%"), page, total, pct), face = f }
     local chap = TextWidget:new{ text = chapter ~= "" and chapter or " ", face = f, bold = true,
@@ -217,7 +218,7 @@ function Toolbar:build_progress()
     local g = VerticalGroup:new{ align = "left", row }
     if left_text then
         g[#g + 1] = VerticalSpan:new{ width = S(2) }
-        g[#g + 1] = TextWidget:new{ text = left_text, face = Font:getFace("cfont", 13),
+        g[#g + 1] = TextWidget:new{ text = left_text, face = Font:getFace("cfont", F(13)),
             fgcolor = Blitbuffer.COLOR_DARK_GRAY }
     end
     g[#g + 1] = VerticalSpan:new{ width = S(4) }

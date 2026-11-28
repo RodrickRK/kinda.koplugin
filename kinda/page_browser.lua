@@ -21,7 +21,8 @@ local T = require("ffi/util").template
 local logger = require("logger")
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 local COLS, ROWS = 3, 3
@@ -39,8 +40,8 @@ function Browser:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.pad = math.floor(sw * 0.042)
-    self.header_h = math.floor(sh * 0.07)
-    self.footer_h = math.floor(sh * 0.08)
+    self.header_h = math.floor(sh * R(0.07))
+    self.footer_h = math.floor(sh * R(0.08))
     self.gap = S(14)
     local gw = sw - 2 * self.pad
     local gh = sh - self.header_h - self.footer_h - 2 * self.gap
@@ -94,7 +95,7 @@ function Browser:paintTo(bb, x, y)
     local sw, sh = self.dimen.w, self.dimen.h
     bb:paintRect(x, y, sw, sh, Blitbuffer.COLOR_WHITE)
     -- header
-    local t = TextWidget:new{ text = _("Pages"), face = Font:getFace("cfont", 20), bold = true }
+    local t = TextWidget:new{ text = _("Pages"), face = Font:getFace("cfont", F(20)), bold = true }
     t:paintTo(bb, x + self.pad, y + math.floor((self.header_h - t:getSize().h) / 2)); t:free()
     local isz = S(26)
     self.close_x = sw - self.pad - isz
@@ -102,7 +103,7 @@ function Browser:paintTo(bb, x, y)
     ic:paintTo(bb, x + self.close_x, y + math.floor((self.header_h - isz) / 2)); ic:free()
     bb:paintRect(x, y + self.header_h - S(2), sw, S(2), Blitbuffer.COLOR_BLACK)
     -- tiles
-    local bf = Font:getFace("cfont", 12)
+    local bf = Font:getFace("cfont", F(12))
     for i = 1, PER do
         local p = self.first + i - 1
         if p > self.total then break end
@@ -132,11 +133,11 @@ function Browser:paintTo(bb, x, y)
     local fy = y + sh - self.footer_h
     bb:paintRect(x, fy, sw, 1, Blitbuffer.COLOR_LIGHT_GRAY)
     local last = math.min(self.total, self.first + PER - 1)
-    local pt = TextWidget:new{ text = T(_("Pages %1–%2 of %3"), self.first, last, self.total), face = Font:getFace("cfont", 15) }
+    local pt = TextWidget:new{ text = T(_("Pages %1–%2 of %3"), self.first, last, self.total), face = Font:getFace("cfont", F(15)) }
     local px = x + sw - self.pad - pt:getSize().w
     pt:paintTo(bb, px, fy + math.floor((self.footer_h - pt:getSize().h) / 2)); pt:free()
     local function arrow(text, ax, on)
-        local a = TextWidget:new{ text = text, face = Font:getFace("cfont", 26),
+        local a = TextWidget:new{ text = text, face = Font:getFace("cfont", F(26)),
             fgcolor = on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY }
         a:paintTo(bb, x + ax, fy + math.floor((self.footer_h - a:getSize().h) / 2)); a:free()
     end
@@ -146,7 +147,7 @@ function Browser:paintTo(bb, x, y)
     local chapter = self.ui.toc and self.ui.toc:getTocTitleByPage(self.first) or ""
     if chapter ~= "" then
         local cx = x + self.next_x + S(50)
-        local ct = TextWidget:new{ text = chapter, face = Font:getFace("cfont", 14), bold = true,
+        local ct = TextWidget:new{ text = chapter, face = Font:getFace("cfont", F(14)), bold = true,
             max_width = px - S(16) - cx }
         ct:paintTo(bb, cx, fy + math.floor((self.footer_h - ct:getSize().h) / 2)); ct:free()
     end

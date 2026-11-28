@@ -16,7 +16,8 @@ local logger = require("logger")
 local T = require("ffi/util").template
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 local current
@@ -158,9 +159,9 @@ function ListPage:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.pad = math.floor(sw * 0.042)
-    self.header_h = math.floor(sh * 0.07)
-    self.footer_h = math.floor(sh * 0.06)
-    self.row_h = math.floor(sh * 0.075)
+    self.header_h = math.floor(sh * R(0.07))
+    self.footer_h = math.floor(sh * R(0.06))
+    self.row_h = math.floor(sh * R(0.075))
     self.per_page = math.max(1, math.floor((sh - self.header_h - self.footer_h) / self.row_h))
     self.page = 1
     self.ges_events = {
@@ -212,7 +213,9 @@ function ListPage:paintTo(bb, x, y)
     local sw, sh = self.dimen.w, self.dimen.h
     bb:paintRect(x, y, sw, sh, Blitbuffer.COLOR_WHITE)
     -- header:  ‹ Title                       ✕
-    local hf = Font:getFace("cfont", 20)
+    local hf = Font:getFace("cfont", F(20))
+    -- titles like "Interface size: Large" follow changes made on this page
+    if self.parent_item and self.parent_item.text_func then self.title = item_text(self.parent_item) end
     local t = TextWidget:new{ text = "‹  " .. self.title, face = hf, bold = true,
         max_width = sw - 2 * self.pad - S(60) }
     t:paintTo(bb, x + self.pad, y + math.floor((self.header_h - t:getSize().h) / 2)); t:free()
@@ -222,7 +225,7 @@ function ListPage:paintTo(bb, x, y)
     ic:paintTo(bb, x + self.close_x, y + math.floor((self.header_h - isz) / 2)); ic:free()
     bb:paintRect(x, y + self.header_h - S(2), sw, S(2), Blitbuffer.COLOR_BLACK)
     -- rows
-    local f = Font:getFace("cfont", 17)
+    local f = Font:getFace("cfont", F(17))
     local first = (self.page - 1) * self.per_page
     for i = 1, self.per_page do
         local item = self.items[first + i]
@@ -235,14 +238,14 @@ function ListPage:paintTo(bb, x, y)
         local sub = item.sub_item_table or item.sub_item_table_func
         local checked = item_checked(item)
         if sub then
-            local chev = TextWidget:new{ text = "›", face = Font:getFace("cfont", 24), fgcolor = color }
+            local chev = TextWidget:new{ text = "›", face = Font:getFace("cfont", F(24)), fgcolor = color }
             right = right - chev:getSize().w
             chev:paintTo(bb, right, cy - math.floor(chev:getSize().h / 2)); chev:free()
         end
         if checked ~= nil and not sub then
             if item.radio then
                 if checked then
-                    local ck = TextWidget:new{ text = "✓", face = Font:getFace("cfont", 20), bold = true }
+                    local ck = TextWidget:new{ text = "✓", face = Font:getFace("cfont", F(20)), bold = true }
                     right = right - ck:getSize().w
                     ck:paintTo(bb, right, cy - math.floor(ck:getSize().h / 2)); ck:free()
                 end
@@ -263,12 +266,12 @@ function ListPage:paintTo(bb, x, y)
     -- footer: page n of m
     if self.pages > 1 then
         local fy = y + sh - self.footer_h
-        local pf = Font:getFace("cfont", 15)
+        local pf = Font:getFace("cfont", F(15))
         local pt = TextWidget:new{ text = T(_("Page %1 of %2"), self.page, self.pages), face = pf }
         pt:paintTo(bb, x + sw - self.pad - pt:getSize().w, fy + math.floor((self.footer_h - pt:getSize().h) / 2))
-        local prev = TextWidget:new{ text = "‹", face = Font:getFace("cfont", 26), fgcolor =
+        local prev = TextWidget:new{ text = "‹", face = Font:getFace("cfont", F(26)), fgcolor =
             self.page > 1 and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY }
-        local nxt = TextWidget:new{ text = "›", face = Font:getFace("cfont", 26), fgcolor =
+        local nxt = TextWidget:new{ text = "›", face = Font:getFace("cfont", F(26)), fgcolor =
             self.page < self.pages and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY }
         local py = fy + math.floor((self.footer_h - prev:getSize().h) / 2)
         prev:paintTo(bb, x + self.pad, py)
@@ -311,7 +314,7 @@ function ListPage:onTap(_, ges)
     end
     local sub = item_sub(item)
     if sub then
-        if #sub > 0 then M.open_list(item_text(item), sub) end
+        if #sub > 0 then M.open_list(item_text(item), sub, item) end
         return true
     end
     local callback = item.callback_func and item.callback_func() or item.callback
@@ -363,8 +366,8 @@ function ListPage:close()
     if current then UIManager:setDirty(current, "ui") end
 end
 
-function M.open_list(title, items)
-    local page = ListPage:new{ title = title, item_table = items }
+function M.open_list(title, items, parent_item)
+    local page = ListPage:new{ title = title, item_table = items, parent_item = parent_item }
     open_pages[#open_pages + 1] = page
     UIManager:show(page, "ui")
 end
@@ -448,21 +451,24 @@ function Page:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.pad = math.floor(sw * 0.042)
-    self.header_h = math.floor(sh * 0.07)
-    self.row_h = math.floor(sh * 0.085)
+    self.header_h = math.floor(sh * R(0.07))
+    self.row_h = math.floor(sh * R(0.085))
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
     self.rows = {}
     for _, r in ipairs(ROWS) do
         if r.all or #collect(r) > 0 then self.rows[#self.rows + 1] = r end
     end
+    -- bigger interface sizes: rows shrink just enough to keep every row on screen
+    local fit = math.floor((sh - self.header_h - S(8)) / math.max(1, #self.rows))
+    self.row_h = math.min(self.row_h, fit)
 end
 
 function Page:paintTo(bb, x, y)
     local sw = self.dimen.w
     bb:paintRect(x, y, sw, self.dimen.h, Blitbuffer.COLOR_WHITE)
     -- header: Settings ... search  ✕
-    local hf = Font:getFace("cfont", 20)
+    local hf = Font:getFace("cfont", F(20))
     local t = TextWidget:new{ text = _("Settings"), face = hf, bold = true }
     t:paintTo(bb, x + self.pad, y + math.floor((self.header_h - t:getSize().h) / 2)); t:free()
     local isz = S(26)
@@ -475,8 +481,8 @@ function Page:paintTo(bb, x, y)
     ic:paintTo(bb, x + self.search_x, iy); ic:free()
     bb:paintRect(x, y + self.header_h - S(2), sw, S(2), Blitbuffer.COLOR_BLACK)
     -- rows
-    local tf = Font:getFace("cfont", 18)
-    local sf = Font:getFace("cfont", 13)
+    local tf = Font:getFace("cfont", F(18))
+    local sf = Font:getFace("cfont", F(13))
     local risz = S(24)
     for i, r in ipairs(self.rows) do
         local ry = y + self.header_h + (i - 1) * self.row_h
@@ -490,7 +496,7 @@ function Page:paintTo(bb, x, y)
         local after = tx + title:getSize().w + S(12)
         title:free()
         -- chevron
-        local chev = TextWidget:new{ text = "›", face = Font:getFace("cfont", 24) }
+        local chev = TextWidget:new{ text = "›", face = Font:getFace("cfont", F(24)) }
         local chev_x = x + sw - self.pad - chev:getSize().w
         chev:paintTo(bb, chev_x, cy - math.floor(chev:getSize().h / 2)); chev:free()
         local value = r.value and r.value()

@@ -18,7 +18,8 @@ local _ = require("gettext")
 local logger = require("logger")
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 local current
@@ -94,7 +95,7 @@ function Panel:paintTo(bb, x, y)
     local sw = self.dimen.w
     bb:paintRect(x, y, sw, self.panel_h, Blitbuffer.COLOR_WHITE)
     -- clock and battery
-    local f = Font:getFace("cfont", 16)
+    local f = Font:getFace("cfont", F(16))
     local t = TextWidget:new{ text = os.date(G_reader_settings:isTrue("twelve_hour_clock") and "%I:%M %p" or "%H:%M"),
         face = f, bold = true }
     local ty = y + math.floor((self.status_h - t:getSize().h) / 2) + S(4)
@@ -106,8 +107,8 @@ function Panel:paintTo(bb, x, y)
         t:paintTo(bb, x + sw - self.pad - t:getSize().w, ty); t:free()
     end
     -- buttons
-    local lf = Font:getFace("cfont", 13)
-    local sf = Font:getFace("cfont", 12)
+    local lf = Font:getFace("cfont", F(13))
+    local sf = Font:getFace("cfont", F(12))
     local c = self.circle
     for i, b in ipairs(self.buttons) do
         local sx = x + self.pad + (i - 1) * self.slot_w

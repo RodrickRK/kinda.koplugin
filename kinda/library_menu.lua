@@ -16,7 +16,8 @@ local _ = require("gettext")
 local logger = require("logger")
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 
@@ -51,7 +52,7 @@ function Menu:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.items = items(self.fm)
-    self.row_h = math.floor(sh * 0.058)
+    self.row_h = math.floor(sh * R(0.058))
     self.w = math.floor(sw * 0.58)
     self.pad = math.floor(sw * 0.042)
     self.x = sw - self.pad - self.w
@@ -66,7 +67,7 @@ function Menu:paintTo(bb, x, y)
     -- shadow-free e-ink panel: white box, black border
     bb:paintRect(px, py, self.w, self.h, Blitbuffer.COLOR_WHITE)
     bb:paintBorder(px, py, self.w, self.h, S(2), Blitbuffer.COLOR_BLACK, S(8))
-    local f = Font:getFace("cfont", 17)
+    local f = Font:getFace("cfont", F(17))
     for i, it in ipairs(self.items) do
         local ry = py + S(2) + (i - 1) * self.row_h
         local t = TextWidget:new{ text = it.text, face = f, max_width = self.w - 2 * S(18) }

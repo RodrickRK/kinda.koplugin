@@ -80,6 +80,24 @@ function Kinda:addToMainMenu(menu_items)
             toggle("control_centre", _("Control centre (swipe down from the top)")),
             toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),
             {
+                text_func = function()
+                    local names = { standard = _("Standard"), large = _("Large"), xlarge = _("Extra large") }
+                    return T(_("Interface size: %1"), names[Settings.get("ui_size")] or _("Large"))
+                end,
+                sub_item_table = (function()
+                    local t = {}
+                    for _, s in ipairs({ { "standard", _("Standard") }, { "large", _("Large") }, { "xlarge", _("Extra large") } }) do
+                        t[#t + 1] = {
+                            text = s[2],
+                            radio = true,
+                            checked_func = function() return Settings.get("ui_size") == s[1] end,
+                            callback = function() Settings.set("ui_size", s[1]) end,
+                        }
+                    end
+                    return t
+                end)(),
+            },
+            {
                 text = _("Preview lock screen"),
                 callback = function() require("kinda/lock_screen").preview() end,
             },

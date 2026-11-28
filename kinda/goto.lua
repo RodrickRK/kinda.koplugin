@@ -19,7 +19,8 @@ local T = require("ffi/util").template
 local logger = require("logger")
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 
@@ -33,9 +34,9 @@ function GoTo:init()
     local sw, sh = Screen:getWidth(), Screen:getHeight()
     self.dimen = Geom:new{ x = 0, y = 0, w = sw, h = sh }
     self.pad = math.floor(sw * 0.042)
-    self.header_h = math.floor(sh * 0.07)
-    self.footer_h = math.floor(sh * 0.06)
-    self.row_h = math.floor(sh * 0.07)
+    self.header_h = math.floor(sh * R(0.07))
+    self.footer_h = math.floor(sh * R(0.06))
+    self.row_h = math.floor(sh * R(0.07))
     self.per_page = math.max(1, math.floor((sh - self.header_h - self.footer_h) / self.row_h))
     local toc = self.ui.toc
     toc:fillToc()
@@ -55,23 +56,23 @@ function GoTo:paintTo(bb, x, y)
     local sw, sh = self.dimen.w, self.dimen.h
     bb:paintRect(x, y, sw, sh, Blitbuffer.COLOR_WHITE)
     -- header
-    local t = TextWidget:new{ text = _("Contents"), face = Font:getFace("cfont", 20), bold = true }
+    local t = TextWidget:new{ text = _("Contents"), face = Font:getFace("cfont", F(20)), bold = true }
     t:paintTo(bb, x + self.pad, y + math.floor((self.header_h - t:getSize().h) / 2)); t:free()
     local isz = S(26)
     self.close_x = sw - self.pad - isz
     local ic = IconWidget:new{ icon = "close", width = isz, height = isz }
     ic:paintTo(bb, x + self.close_x, y + math.floor((self.header_h - isz) / 2)); ic:free()
-    local pg = TextWidget:new{ text = _("Page…"), face = Font:getFace("cfont", 17) }
+    local pg = TextWidget:new{ text = _("Page…"), face = Font:getFace("cfont", F(17)) }
     self.page_btn_x = self.close_x - S(24) - pg:getSize().w
     pg:paintTo(bb, x + self.page_btn_x, y + math.floor((self.header_h - pg:getSize().h) / 2)); pg:free()
     bb:paintRect(x, y + self.header_h - S(2), sw, S(2), Blitbuffer.COLOR_BLACK)
     -- entries
     if #self.entries == 0 then
-        local e = TextWidget:new{ text = _("This book has no table of contents."), face = Font:getFace("cfont", 16) }
+        local e = TextWidget:new{ text = _("This book has no table of contents."), face = Font:getFace("cfont", F(16)) }
         e:paintTo(bb, x + self.pad, y + self.header_h + S(20)); e:free()
         return
     end
-    local tf, bf = Font:getFace("cfont", 17), Font:getFace("cfont", 15)
+    local tf, bf = Font:getFace("cfont", F(17)), Font:getFace("cfont", F(15))
     local first = (self.page - 1) * self.per_page
     for i = 1, self.per_page do
         local idx = first + i
@@ -95,10 +96,10 @@ function GoTo:paintTo(bb, x, y)
     -- footer: ‹ ›  Page n of m
     if self.pages > 1 then
         local fy = y + sh - self.footer_h
-        local pt = TextWidget:new{ text = T(_("Page %1 of %2"), self.page, self.pages), face = Font:getFace("cfont", 15) }
+        local pt = TextWidget:new{ text = T(_("Page %1 of %2"), self.page, self.pages), face = Font:getFace("cfont", F(15)) }
         pt:paintTo(bb, x + sw - self.pad - pt:getSize().w, fy + math.floor((self.footer_h - pt:getSize().h) / 2)); pt:free()
         local function arrow(text, ax, on)
-            local a = TextWidget:new{ text = text, face = Font:getFace("cfont", 26),
+            local a = TextWidget:new{ text = text, face = Font:getFace("cfont", F(26)),
                 fgcolor = on and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_LIGHT_GRAY }
             a:paintTo(bb, x + ax, fy + math.floor((self.footer_h - a:getSize().h) / 2)); a:free()
         end

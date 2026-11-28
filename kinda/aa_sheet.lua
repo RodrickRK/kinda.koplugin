@@ -22,7 +22,8 @@ local _ = require("gettext")
 local T = require("ffi/util").template
 
 local Screen = Device.screen
-local function S(v) return Screen:scaleBySize(v) end
+local UI = require("kinda/ui")
+local S, F, R = UI.S, UI.F, UI.R
 
 local M = {}
 
@@ -54,18 +55,18 @@ local function btn(tb, text, cb, opts)
         text = text, callback = cb, show_parent = tb,
         bordersize = opts.border == false and 0 or S(1), radius = opts.border == false and 0 or S(6),
         padding = S(6), padding_h = S(10), width = opts.width,
-        text_font_face = opts.face, text_font_size = opts.size or 16,
+        text_font_face = opts.face, text_font_size = F(opts.size or 16),
         text_font_bold = opts.bold == true, align = opts.align,
     }
 end
 
 local function label(text, w)
-    local t = TextWidget:new{ text = text, face = Font:getFace("cfont", 16), max_width = w - S(8) }
+    local t = TextWidget:new{ text = text, face = Font:getFace("cfont", F(16)), max_width = w - S(8) }
     return HorizontalGroup:new{ align = "center", t, HorizontalSpan:new{ width = w - t:getSize().w } }
 end
 
 local function value(text)
-    return TextWidget:new{ text = text, face = Font:getFace("cfont", 16), bold = true }
+    return TextWidget:new{ text = text, face = Font:getFace("cfont", F(16)), bold = true }
 end
 
 local function row(w, label_text, ...)
@@ -149,7 +150,7 @@ local function themes_tab(tb, W)
     local g = VerticalGroup:new{ align = "left" }
     if #list == 0 then
         g[#g + 1] = TextWidget:new{ text = _("No themes yet. Save the current look to make one."),
-            face = Font:getFace("cfont", 15), max_width = W }
+            face = Font:getFace("cfont", F(15)), max_width = W }
         g[#g + 1] = gap()
     end
     for i, th in ipairs(list) do
@@ -193,7 +194,7 @@ local function themes_tab(tb, W)
     if #list > 0 then
         g[#g + 1] = gap(S(6))
         g[#g + 1] = TextWidget:new{ text = _("Long-press a theme to delete it."),
-            face = Font:getFace("cfont", 13), fgcolor = Blitbuffer.COLOR_DARK_GRAY }
+            face = Font:getFace("cfont", F(13)), fgcolor = Blitbuffer.COLOR_DARK_GRAY }
     end
     return g
 end
@@ -351,7 +352,7 @@ function M.build(tb, W)
     end
     local content = BUILD[tb.aa_tab](tb, W)
     -- the same height for every tab, so switching tabs doesn't move the page edge
-    local target = math.floor(Screen:getHeight() * 0.42)
+    local target = math.floor(Screen:getHeight() * R(0.42))
     local pad = math.max(0, target - content:getSize().h)
     return VerticalGroup:new{ align = "left",
         tabs,
