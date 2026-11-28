@@ -53,6 +53,14 @@ Every part can be switched off under **Settings → Appearance** (KOReader resta
 
 Tested on KOReader 2026.07 (Android, F-Droid build) on a 6" black-and-white e-ink tablet, 758×1024.
 
+### Updating
+
+KOReader doesn't update plugins itself, so Kinda has its own check: **Settings → Appearance → Check for updates**. It looks at the latest release on GitHub and, if there's a newer one, downloads and installs it after asking you. Then restart KOReader (on Android, close and reopen it). It only connects when you tap it.
+
+You can also update by hand: replace the `kinda.koplugin` folder with the new one and restart KOReader. Your Kinda settings and themes are kept either way, because they're stored in KOReader's settings, not in the plugin folder.
+
+*For maintainers:* each GitHub release needs a tag like `v2.1.0` and a `.zip` asset whose top folder is `kinda.koplugin/`.
+
 ### Using ZenOS or another UI plugin?
 
 Plugins that replace KOReader's home screen, navbar or reader menus (for example ZenOS or SimpleUI) clash with Kinda. Disable them first under **Tools → More tools → Plugin management**, then restart.

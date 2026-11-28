@@ -13,6 +13,7 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local Settings = require("kinda/settings")
 
@@ -81,6 +82,12 @@ function Kinda:addToMainMenu(menu_items)
             {
                 text = _("Preview lock screen"),
                 callback = function() require("kinda/lock_screen").preview() end,
+            },
+            {
+                text_func = function()
+                    return T(_("Check for updates (version %1)"), require("kinda/updater").current_version())
+                end,
+                callback = function() require("kinda/updater").check() end,
             },
         },
     }
