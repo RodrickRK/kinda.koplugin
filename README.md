@@ -33,6 +33,13 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - **More:** hyphenation, publisher fonts, publisher styles.
   - Changes are saved per book.
 - **Go To.** A contents list with your current chapter in bold and marked in the margin. **Page…** jumps to a page number.
+- **Store.** The cart next to the search box (on Home and in the Library, also in the Library ⋮ menu) opens a Kindle-style store over the free book catalogues KOReader knows (OPDS): Standard Ebooks, Project Gutenberg, Internet Archive and others, plus any you add.
+  - Tap the catalogue name (e.g. **Standard Ebooks ▾**) to switch catalogue, add one, or edit one (address, username, password). The list is the same one KOReader's OPDS browser uses.
+  - A row of covers, sections to browse, and search where the catalogue allows it.
+  - A book page with cover, description and **Download** (EPUB first; **Other formats** for the rest). Books are saved to a **Store** folder in your Library. Then **Read now** or **Add to Up next**.
+  - Other plugins can add their own sources to the Store; see [Store sources for plugin authors](#store-sources-for-plugin-authors).
+- **Up next list.** UP NEXT and "+N MORE" on Home open a list of every book up next, with covers.
+- **Plugin store.** If the [App Store plugin](https://github.com/omer-faruq/appstore.koplugin) is installed, **Plugin store** appears in Settings and the Library ⋮ menu, for finding and updating plugins. Kinda only opens it; it's a separate plugin.
 - **Page browser.** Swipe up from the bottom of a page (or tap Pages in the toolbar) for a 3×3 grid of page thumbnails.
 - **Control centre.** Swipe down from the top edge, in a book, on Home or in the Library: Wi-Fi, Dark mode, Rotate, Refresh (clears ghosting), Sync (when Progress sync is set up) and Settings. On Android the Wi-Fi button opens Android's Wi-Fi settings, because KOReader can't switch Wi-Fi itself there.
 - **Settings.** A flat list instead of KOReader's tabbed menu: Wi-Fi and Sync, Appearance, Screen, Reading, Library, Search and Lookup, Tools, Device, and **All settings** (KOReader's original menu). Inner pages use switches, ✓ and ›. The search button finds any setting by name. Every entry is KOReader's own setting.
@@ -64,6 +71,40 @@ You can also update by hand: replace the `kinda.koplugin` folder with the new on
 ### Using ZenOS or another UI plugin?
 
 Plugins that replace KOReader's home screen, navbar or reader menus (for example ZenOS or SimpleUI) clash with Kinda. Disable them first under **Tools → More tools → Plugin management**, then restart.
+
+## Store sources for plugin authors
+
+Any KOReader plugin can appear in Kinda's Store catalogue switcher. Kinda doesn't need to be loaded first: add your source to a global list, and the Store picks it up when it opens.
+
+```lua
+KindaStoreSources = KindaStoreSources or {}
+table.insert(KindaStoreSources, {
+    id = "myplugin",              -- unique
+    title = "My Source",          -- shown in the switcher
+    browse = function(ref) end,   -- ref is nil for the front page
+    search = function(query) end, -- optional
+    download = function(book, dir) end,
+})
+```
+
+`browse(ref)` and `search(query)` return a page, or `nil` and an error message:
+
+```lua
+{
+    title = "Newest",
+    items = {
+        { title = "Fiction", ref = "…" },                 -- a folder: browse(ref) opens it
+        { title = "Emma", author = "Jane Austen",         -- a book
+          summary = "…", cover_url = "https://…",
+          book = { … } },                                 -- whatever download() needs
+    },
+    next = "…",                                           -- optional: ref of the next page
+}
+```
+
+`download(book, dir)` saves the book into `dir` (a folder in the Library) and returns its path, or `nil` and an error message. Calls run on KOReader's UI thread while the Store shows "Loading…". For covers to load, add `fetch = function(url) return image_bytes end`.
+
+The full description is at the top of `kinda/store/sources.lua`.
 
 ## Notes
 

@@ -1,0 +1,301 @@
+-- Kinda Store sources.
+--
+-- A source is anything the Store can browse: every OPDS catalogue in KOReader's
+-- catalogue list (settings/opds.lua, shared with KOReader's OPDS browser), plus
+-- any source another plugin registers through the hook below.
+--
+-- ------------------------------------------------------------------ the hook
+-- Any KOReader plugin can add itself to the Store's catalogue switcher, with no
+-- dependency on Kinda being installed or loaded first:
+--
+--   KindaStoreSources = KindaStoreSources or {}
+--   table.insert(KindaStoreSources, {
+--       id     = "myplugin",              -- unique
+--       title  = "My Source",             -- shown in the switcher
+--       browse = function(ref) ... end,   -- ref is nil for the front page
+--       search = function(query) ... end, -- optional
+--       download = function(book, dir) ... end,
+--       fetch  = function(url) ... end,   -- optional: image bytes, for covers
+--   })
+--
+-- browse(ref) and search(query) return a page, or nil and an error message:
+--   { title = "Newest",
+--     items = {
+--       { title = "Fiction", ref = <anything> },          -- a folder: browse(ref) opens it
+--       { title = "Emma", author = "Jane Austen",         -- a book
+--         summary = "…", cover_url = "https://…",        -- optional
+--         book = <anything your download() needs> },
+--     },
+--     next = <ref of the next page, optional> }
+-- download(book, dir) saves the book into dir (a folder in the Library) and
+-- returns the file's path, or nil and an error message.
+-- All calls run on KOReader's UI thread; the Store shows "Loading…" around them.
+local DataStorage = require("datastorage")
+local logger = require("logger")
+local _ = require("gettext")
+
+local M = {}
+
+M.DEFAULT_CATALOGUE = "Standard Ebooks"
+
+-- KOReader's own default list (used until the user changes it, exactly like KOReader)
+local DEFAULT_SERVERS = {
+    { title = "Project Gutenberg", url = "https://m.gutenberg.org/ebooks.opds/?format=opds" },
+    { title = "Standard Ebooks", url = "https://standardebooks.org/feeds/opds" },
+    { title = "ManyBooks", url = "http://manybooks.net/opds/index.php" },
+    { title = "Internet Archive", url = "https://bookserver.archive.org/" },
+    { title = "Fireside Folio", url = "https://firesidefolio.com/opds/catalog/v2" },
+    { title = "textos.info (Spanish)", url = "https://www.textos.info/catalogo.atom" },
+    { title = "Gallica (French)", url = "https://gallica.bnf.fr/opds" },
+}
+
+-- ------------------------------------------------------------ catalogue list
+-- When KOReader's OPDS plugin is running, edit its live list (it saves it);
+-- otherwise read and write settings/opds.lua ourselves.
+local function opds_plugin()
+    local FM = require("apps/filemanager/filemanager")
+    local p = FM.instance and FM.instance.opds
+    if p and p.loadSettings then
+        local ok = pcall(p.loadSettings, p)
+        if ok and p.servers then return p end
+    end
+end
+
+local own_settings
+local function store()
+    local p = opds_plugin()
+    if p then
+        return p.servers, function() p.updated = true; pcall(p.onFlushSettings, p) end
+    end
+    if not own_settings then
+        own_settings = require("luasettings"):open(DataStorage:getSettingsDir() .. "/opds.lua")
+    end
+    local servers = own_settings:readSetting("servers", DEFAULT_SERVERS)
+    return servers, function()
+        own_settings:saveSetting("servers", servers)
+        own_settings:flush()
+    end
+end
+
+function M.servers()
+    return (store())
+end
+
+--- Add (index nil) or replace a catalogue. fields: title, url, username, password
+function M.save_server(index, fields)
+    local servers, save = store()
+    local url = fields.url
+    if not url:match("^%a+://") then url = "https://" .. url end
+    local entry = index and servers[index] or {}
+    entry.title = fields.title
+    entry.url = url
+    entry.username = fields.username ~= "" and fields.username or nil
+    entry.password = fields.password ~= "" and fields.password or nil
+    if not index then servers[#servers + 1] = entry end
+    save()
+    return entry
+end
+
+function M.delete_server(index)
+    local servers, save = store()
+    table.remove(servers, index)
+    save()
+end
+
+-- ------------------------------------------------------------ OPDS source
+-- KOReader's OPDS browser does the fetching and parsing; we borrow its methods
+-- on a plain object (no Menu is created).
+local function browser_for(server)
+    local ok, OPDSBrowser = pcall(require, "opdsbrowser")
+    if not ok then return nil, _("KOReader's OPDS catalog plugin is turned off. Turn it on under Plugin management.") end
+    local b = setmetatable({
+        root_catalog_title = server.title,
+        root_catalog_username = server.username,
+        root_catalog_password = server.password,
+        root_catalog_download_dir = server.download_dir,
+        servers = {}, downloads = {}, pending_syncs = {}, settings = {},
+    }, { __index = OPDSBrowser })
+    return b
+end
+
+local DocumentRegistry = require("document/documentregistry")
+
+-- best acquisition: EPUB first, then anything KOReader can open
+local function sorted_formats(acquisitions)
+    local out = {}
+    for __, a in ipairs(acquisitions or {}) do
+        if a.href and a.type and a.type ~= "borrow" and not a.count then
+            local t = a.type:lower()
+            local rank
+            if t:find("epub") then rank = t:find("kepub") and 2 or 1
+            elseif DocumentRegistry:hasProvider(nil, a.type) then rank = 3 end
+            if rank then out[#out + 1] = { rank = rank, acq = a } end
+        end
+    end
+    table.sort(out, function(x, y) return x.rank < y.rank end)
+    local list = {}
+    for __, o in ipairs(out) do list[#list + 1] = o.acq end
+    return list
+end
+M.sorted_formats = sorted_formats
+
+local function format_name(acq)
+    local t = (acq.type or ""):lower()
+    local name = (t:find("kepub") and "Kobo EPUB") or (t:find("epub") and "EPUB") or (t:find("pdf") and "PDF")
+        or (t:find("fb2") and "FB2") or (t:find("mobi") and "MOBI") or (t:find("azw") and "AZW3")
+        or (t:find("cbz") and "CBZ") or (t:find("plain") and "TXT") or (t:find("html") and "HTML")
+        or (t:match("/([%w%-%.]+)") or t):upper()
+    if acq.title and acq.title ~= "" and acq.title:lower() ~= name:lower() then
+        return name .. " · " .. acq.title
+    end
+    return name
+end
+M.format_name = format_name
+
+local function ext_for(acq)
+    local t = (acq.type or ""):lower()
+    if t:find("kepub") then return "kepub.epub" end
+    if t:find("epub") then return "epub" end
+    for __, e in ipairs({ "pdf", "fb2", "mobi", "azw3", "cbz", "djvu", "txt", "html", "rtf", "docx" }) do
+        if t:find(e) then return e end
+    end
+    if t:find("plain") then return "txt" end
+    return (acq.href:match("%.(%w+)$") or "epub")
+end
+
+local function plain(text)
+    if type(text) == "table" then text = text.div or text[1] end
+    if type(text) ~= "string" then return nil end
+    local util = require("util")
+    if util.htmlToPlainTextIfHtml then text = util.htmlToPlainTextIfHtml(text) end
+    return (text:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function opds_source(server, index)
+    local src = { id = "opds:" .. (server.url or ""), title = server.title or server.url, kind = "opds",
+        index = index, server = server }
+    local b
+
+    local function page_from(item_table, title)
+        if type(item_table) ~= "table" then return nil, _("Couldn't read the catalogue.") end
+        local items = {}
+        for __, it in ipairs(item_table) do
+            local formats = sorted_formats(it.acquisitions)
+            if it.acquisitions and #it.acquisitions > 0 and not it.url then
+                items[#items + 1] = {
+                    title = it.title or it.text, author = it.author ~= _("Unknown Author") and it.author or nil,
+                    summary = plain(it.content), cover_url = it.image or it.thumbnail,
+                    thumb_url = it.thumbnail or it.image,
+                    book = { formats = formats, title = it.title, author = it.author },
+                    no_download = #formats == 0,
+                }
+            elseif it.url then
+                items[#items + 1] = { title = it.text or it.title, ref = it.url }
+            end
+        end
+        local hrefs = item_table.hrefs or {}
+        return { title = title, items = items, next = hrefs.next, can_search = b.search_url ~= nil }
+    end
+
+    function src.browse(ref, title)
+        local err
+        if not b then b, err = browser_for(server) end
+        if not b then return nil, err end
+        local ok, item_table = pcall(b.genItemTableFromURL, b, ref or server.url)
+        if not ok then
+            logger.warn("Kinda store:", item_table)
+            return nil, _("Couldn't open the catalogue.")
+        end
+        if not ref then src.search_url = b.search_url end
+        return page_from(item_table, title or src.title)
+    end
+
+    function src.search(query)
+        if not src.search_url then
+            local p, err = src.browse(nil)
+            if not p then return nil, err end
+        end
+        if not src.search_url then return nil, _("This catalogue can't be searched.") end
+        local util = require("util")
+        local q = util.urlEncode(query)
+        local u = src.search_url:gsub("%%s", function() return q end)
+        return src.browse(u, query)
+    end
+
+    function src.download(book, dir, acq)
+        local err
+        if not b then b, err = browser_for(server) end
+        if not b then return nil, err end
+        acq = acq or (book.formats and book.formats[1])
+        if not acq then return nil, _("No format KOReader can open.") end
+        local util = require("util")
+        local name = book.title or _("Book")
+        if book.author and book.author ~= "" and book.author ~= _("Unknown Author") then
+            name = name .. " - " .. book.author:gsub(",.*$", "")
+        end
+        name = util.getSafeFilename(name, dir, 120) .. "." .. ext_for(acq)
+        local path = dir .. "/" .. name
+        local ok, res = pcall(b.downloadFile, b, path, acq.href, server.username, server.password)
+        if ok and res then return path end
+        if not ok then logger.warn("Kinda store download:", res) end
+        return nil -- downloadFile has already shown why
+    end
+
+    -- the folder downloads go into
+    function src.download_dir()
+        return server.download_dir
+    end
+
+    function src.fetch(u) -- raw GET with the catalogue's login (for covers)
+        local err
+        if not b then b, err = browser_for(server) end
+        if not b then return nil, err end
+        local ltn12 = require("ltn12")
+        local socketutil = require("socketutil")
+        local sink = {}
+        socketutil:set_timeout(10, 30)
+        local ok, code = pcall(function()
+            local req = { url = u, method = "GET", sink = ltn12.sink.table(sink),
+                headers = { ["Accept-Encoding"] = "identity" } }
+            if b.getHttpClient then -- newer KOReader: its client keeps cookies and follows redirects
+                req.username, req.password = server.username, server.password
+                return b:getHttpClient():request(req)
+            end
+            req.user, req.password = server.username, server.password
+            local socket = require("socket")
+            return socket.skip(1, require("socket.http").request(req))
+        end)
+        socketutil:reset_timeout()
+        if ok and code == 200 then return table.concat(sink) end
+        logger.dbg("Kinda store: cover fetch", u, ok, code)
+    end
+
+    return src
+end
+
+-- ------------------------------------------------------------ all sources
+function M.list()
+    local out = {}
+    for i, s in ipairs(M.servers()) do
+        if s.url then out[#out + 1] = opds_source(s, i) end
+    end
+    for __, s in ipairs(rawget(_G, "KindaStoreSources") or {}) do
+        if type(s) == "table" and s.id and s.title and type(s.browse) == "function" then
+            out[#out + 1] = setmetatable({ kind = "plugin" }, { __index = s })
+        end
+    end
+    return out
+end
+
+function M.find(id)
+    local list = M.list()
+    for __, s in ipairs(list) do
+        if s.id == id then return s, list end
+    end
+    for __, s in ipairs(list) do
+        if s.title == M.DEFAULT_CATALOGUE then return s, list end
+    end
+    return list[1], list
+end
+
+return M

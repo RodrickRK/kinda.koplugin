@@ -61,16 +61,14 @@ local function open_library(collate)
     close_home()
 end
 
-local function open_reading_list()
-    local f = fm()
-    local ok, RC = pcall(require, "readcollection")
-    local name = ok and RC and RC.coll and RC.coll["To Be Read"] and "To Be Read"
-        or (RC and RC.default_collection_name) or "favorites"
-    if f and f.collections and f.collections.onShowColl then
-        f.collections:onShowColl(name)
-    else
-        close_home()
-    end
+-- "Up next" and "+N MORE": Kinda's own list of every book up next
+local function open_up_next(files)
+    require("kinda/book_list").show{
+        title = _("Up next"),
+        files = files or {},
+        on_open = open_book,
+        on_hold = book_menu,
+    }
 end
 
 local function search()
@@ -170,8 +168,15 @@ function Home:layout()
     local function menuer(f) return function() book_menu(f) end end
 
     local search_h, head_h, gap = S(44), S(30), S(12)
-    self.search_rect = Geom:new{ x = 0, y = S(2), w = W, h = search_h }
+    local Cart = require("kinda/store/cart")
+    local cart_w = Cart.enabled() and S(48) or 0
+    self.search_rect = Geom:new{ x = 0, y = S(2), w = W - (cart_w > 0 and cart_w + S(10) or 0), h = search_h }
     region(self.search_rect, search)
+    self.cart_rect = nil
+    if cart_w > 0 then
+        self.cart_rect = Geom:new{ x = W - cart_w, y = S(2), w = cart_w, h = search_h }
+        region(self.cart_rect, Cart.open)
+    end
 
     local block_top = self.search_rect.y + search_h + gap
     local block_h = math.floor(H * 0.53)
@@ -192,7 +197,8 @@ function Home:layout()
     local left_head_w = big_w + small_gap + small_w
 
     region(Geom:new{ x = 0, y = block_top, w = left_head_w, h = head_h }, function() open_library() end)
-    region(Geom:new{ x = right_x, y = block_top, w = right_w, h = head_h }, open_reading_list)
+    local function show_up_next() open_up_next(up_next) end
+    region(Geom:new{ x = right_x, y = block_top, w = right_w, h = head_h }, show_up_next)
 
     local covers = {}
     local cy = block_top + head_h
@@ -211,7 +217,7 @@ function Home:layout()
     end
     self.more = #up_next - #list
     self.more_rect = Geom:new{ x = right_x, y = cy + big_h - more_h, w = right_w, h = more_h }
-    if self.more > 0 then region(self.more_rect, open_reading_list) end
+    if self.more > 0 then region(self.more_rect, show_up_next) end
     self.list = list
 
     self.divider_y = block_top + block_h + gap
@@ -344,6 +350,11 @@ function Home:paintTo(bb, x, y)
     icon:paintTo(bb, ox + r.x + S(16), oy + r.y + math.floor((r.h - isz) / 2)); icon:free()
     local st = TextWidget:new{ text = _("Search your library"), face = self.f_search }
     st:paintTo(bb, ox + r.x + S(16) + isz + S(12), oy + r.y + math.floor((r.h - st:getSize().h) / 2)); st:free()
+    if self.cart_rect then
+        local c = self.cart_rect
+        local csz = S(30)
+        require("kinda/store/cart").paint(bb, ox + c.x + math.floor((c.w - csz) / 2), oy + c.y + math.floor((c.h - csz) / 2), csz)
+    end
     -- headings
     local function heading(str, hx, hy, max_w)
         local t = TextWidget:new{ text = str .. "  ›", face = self.f_head, max_width = max_w }

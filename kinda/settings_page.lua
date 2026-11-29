@@ -49,6 +49,9 @@ local ROWS = {
       refs = { "tools/*" } },
     { title = _("Device"), icon = "appbar.settings", summary = _("Language, gestures, power"),
       refs = { "language", "device/*", "taps_and_gestures/*", "help", "exit_menu" } },
+    { title = _("Plugin store"), icon = "appbar.tools", summary = _("Find and update plugins (App Store)"),
+      run = function() require("kinda/appstore").open() end,
+      available = function() return require("kinda/appstore").available() end },
     { title = _("All settings"), icon = "appbar.menu", summary = _("KOReader's full menu"), all = true },
 }
 
@@ -457,7 +460,7 @@ function Page:init()
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
     self.rows = {}
     for _, r in ipairs(ROWS) do
-        if r.all or #collect(r) > 0 then self.rows[#self.rows + 1] = r end
+        if r.all or (r.run and r.available()) or (not r.run and #collect(r) > 0) then self.rows[#self.rows + 1] = r end
     end
     -- bigger interface sizes: rows shrink just enough to keep every row on screen
     local fit = math.floor((sh - self.header_h - S(8)) / math.max(1, #self.rows))
@@ -523,7 +526,10 @@ function Page:onTap(_, ges)
     local i = math.floor((py - self.header_h) / self.row_h) + 1
     local r = self.rows[i]
     if not r then return true end
-    if r.all then
+    if r.run then
+        self:close()
+        r.run()
+    elseif r.all then
         open_all()
     else
         open_items(r.title, r.icon, collect(r))

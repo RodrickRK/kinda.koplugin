@@ -10,6 +10,7 @@ M.DEFAULTS = {
     control_centre  = true, -- swipe down from the top: Wi-Fi, dark mode, rotate, refresh
     lock_screen     = true, -- clock, date and quote over the sleep screen (Kobo/Kindle)
     settings_page   = true, -- Kindle-like Settings list instead of KOReader's menu
+    store           = true, -- Store (OPDS catalogues + plugin sources), cart beside the search box
     ui_size         = "large", -- standard | large | xlarge (kinda/ui.lua)
 }
 

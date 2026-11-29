@@ -176,9 +176,11 @@ local function top_layout(tb)
     local status_h = S(30)
     local search_h = math.min(S(44), zone - status_h - S(6))
     local more_w = S(40)
+    local cart_w = require("kinda/store/cart").enabled() and S(44) or 0
     return {
         pad = pad, zone = zone, status_h = status_h,
-        search = { x = pad, y = status_h + S(2), w = sw - 2 * pad - more_w - S(8), h = search_h },
+        search = { x = pad, y = status_h + S(2), w = sw - 2 * pad - more_w - S(8) - cart_w, h = search_h },
+        cart = cart_w > 0 and { x = sw - pad - more_w - cart_w, y = status_h, w = cart_w, h = search_h + S(4) } or nil,
         more = { x = sw - pad - more_w, y = status_h, w = more_w + pad, h = search_h + S(4) },
     }
 end
@@ -222,6 +224,11 @@ local function paint_top(tb, bb, x, y)
     t = TextWidget:new{ text = label, face = Font:getFace("cfont", 17), bold = bold,
         max_width = r.w - S(14) - isz - S(10) - S(14) }
     t:paintTo(bb, x + r.x + S(14) + isz + S(10), y + r.y + math.floor((r.h - t:getSize().h) / 2)); t:free()
+    if L.cart then
+        local csz = S(28)
+        require("kinda/store/cart").paint(bb, x + L.cart.x + math.floor((L.cart.w - csz) / 2),
+            y + r.y + math.floor((r.h - csz) / 2), csz)
+    end
     -- ⋮ (three dots)
     local m = L.more
     local cx = x + m.x + math.floor((m.w - L.pad) / 2)
@@ -240,6 +247,9 @@ local function top_tap(tb, ges)
     if not fm then return end
     if inside(L.search) then
         if fm.filesearcher then fm.filesearcher:onShowFileSearch() end
+        return true
+    elseif L.cart and inside(L.cart) then
+        require("kinda/store/cart").open()
         return true
     elseif inside(L.more) then
         -- Kinda's drop-down; in select mode keep KOReader's (Delete/Move/Copy…)

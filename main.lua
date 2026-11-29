@@ -76,6 +76,7 @@ function Kinda:addToMainMenu(menu_items)
             toggle("home", _("Home screen")),
             toggle("navbar", _("Bottom bar (Home, book cover, Library)")),
             toggle("toolbar", _("Reading toolbar (centre tap)")),
+            toggle("store", _("Store (cart beside the search box)")),
             toggle("settings_page", _("Kindle-style Settings page")),
             toggle("control_centre", _("Control centre (swipe down from the top)")),
             toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),

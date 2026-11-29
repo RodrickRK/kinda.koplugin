@@ -24,6 +24,8 @@ local M = {}
 local function items(fm)
     local fc = fm.file_chooser
     local list = {
+        { text = _("Store"), run = function() require("kinda/store/ui").show() end,
+          show = require("kinda/settings").get("store") and true or false },
         { text = _("Settings"), run = function() require("kinda/settings_page").show() end },
         { text = _("Collections"), run = function() fm.collections:onShowCollList() end, show = fm.collections ~= nil },
         { text = _("Reading history"), run = function() fm.history:onShowHist() end, show = fm.history ~= nil },
@@ -36,6 +38,8 @@ local function items(fm)
         end },
         { text = _("Folder shortcuts"), run = function() fm.folder_shortcuts:onShowFolderShortcutsDialog() end,
           show = fm.folder_shortcuts ~= nil },
+        { text = _("Plugin store"), run = function() require("kinda/appstore").open() end,
+          show = require("kinda/appstore").available() },
         { text = _("Open a random book"), run = function() fm:openRandomFile(fc and fc.path, false) end },
         { text = _("More options…"), run = function() fm:onShowPlusMenu() end, more = true },
     }
