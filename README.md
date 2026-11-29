@@ -36,6 +36,8 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
 - **Store.** The cart next to the search box (on Home and in the Library, also in the Library ⋮ menu) opens a Kindle-style store over the free book catalogues KOReader knows (OPDS): Standard Ebooks, Project Gutenberg, Internet Archive and others, plus any you add.
   - Tap the catalogue name (e.g. **Standard Ebooks ▾**) to switch catalogue, add one, or edit one (address, username, password). The list is the same one KOReader's OPDS browser uses.
   - A row of covers, sections to browse, and search where the catalogue allows it.
+  - Long lists have **Filter ▾**: find in the list by title or author, sort by title or author, and the catalogue's own filters where it has them. Tap **Page 1 of N** to jump to a page.
+  - Covers are saved on the device and catalogue pages are kept for 6 hours, so the Store opens quickly after the first visit (covers in `koreader/cache/kinda-store`).
   - A book page with cover, description and **Download** (EPUB first; **Other formats** for the rest). Books are saved to a **Store** folder in your Library. Then **Read now** or **Add to Up next**.
   - Other plugins can add their own sources to the Store; see [Store sources for plugin authors](#store-sources-for-plugin-authors).
 - **Up next list.** UP NEXT and "+N MORE" on Home open a list of every book up next, with covers.

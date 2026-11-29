@@ -103,6 +103,47 @@ function M.delete_server(index)
 end
 
 -- ------------------------------------------------------------ OPDS source
+local page_cache = {} -- "source|ref" -> { t, page, search_url }, for this session
+local PAGE_TTL = 30 * 60
+local DISK_TTL = 6 * 3600
+
+local function copy_page(page)
+    local p = {}
+    for k, v in pairs(page) do p[k] = v end
+    local items = {}
+    for i, it in ipairs(page.items or {}) do items[i] = it end
+    p.items = items
+    return p
+end
+
+local function disk_path(key)
+    local dir = DataStorage:getDataDir() .. "/cache/kinda-store-pages"
+    require("util").makePath(dir)
+    local ok, sha2 = pcall(require, "ffi/sha2")
+    return dir .. "/" .. (ok and sha2.md5 and sha2.md5(key) or key:gsub("[^%w]", "_"):sub(-100)) .. ".lua"
+end
+
+local function disk_read(key)
+    local path = disk_path(key)
+    local lfs = require("libs/libkoreader-lfs")
+    local mtime = lfs.attributes(path, "modification")
+    if not mtime or os.time() - mtime > DISK_TTL then return end
+    local ok, entry = pcall(dofile, path)
+    if ok and type(entry) == "table" and type(entry.page) == "table" and entry.page.items then
+        entry.t = os.time()
+        return entry
+    end
+end
+
+local function disk_write(key, entry)
+    local ok, dump = pcall(require, "dump")
+    if not ok then return end
+    local f = io.open(disk_path(key), "wb")
+    if not f then return end
+    f:write("return ", dump({ page = entry.page, search_url = entry.search_url }), "\n")
+    f:close()
+end
+
 -- KOReader's OPDS browser does the fetching and parsing; we borrow its methods
 -- on a plain object (no Menu is created).
 local function browser_for(server)
@@ -198,6 +239,20 @@ local function opds_source(server, index)
     end
 
     function src.browse(ref, title)
+        -- pages are remembered (30 min in memory, 6 hours on the tablet), so going
+        -- back, reopening the Store or a huge catalogue list is instant after the first time
+        local key = src.id .. "|" .. (ref or "")
+        local hit = page_cache[key]
+        if not (hit and os.time() - hit.t < PAGE_TTL) then
+            hit = disk_read(key)
+            if hit then page_cache[key] = hit end
+        end
+        if hit then
+            if not ref then src.search_url = hit.search_url end
+            local p = copy_page(hit.page)
+            p.title = title or p.title
+            return p
+        end
         local err
         if not b then b, err = browser_for(server) end
         if not b then return nil, err end
@@ -207,7 +262,33 @@ local function opds_source(server, index)
             return nil, _("Couldn't open the catalogue.")
         end
         if not ref then src.search_url = b.search_url end
-        return page_from(item_table, title or src.title)
+        local page = page_from(item_table, title or src.title)
+        -- the catalogue's own filters and sort orders (OPDS facets)
+        if page and type(b.facet_groups) == "table" then
+            local surl = require("socket.url")
+            local facets = {}
+            for group, links in pairs(b.facet_groups) do
+                for __, l in ipairs(links) do
+                    if l.href and l.title then
+                        facets[#facets + 1] = { group = group, title = l.title,
+                            ref = surl.absolute(ref or server.url, l.href),
+                            active = l["opds:activeFacet"] == "true" }
+                    end
+                end
+            end
+            table.sort(facets, function(x, y)
+                if x.group ~= y.group then return x.group < y.group end
+                return false
+            end)
+            if #facets > 0 then page.facets = facets end
+        end
+        if page and #page.items > 0 then
+            local entry = { t = os.time(), page = page, search_url = src.search_url }
+            page_cache[key] = entry
+            disk_write(key, entry)
+            return copy_page(page)
+        end
+        return page
     end
 
     function src.search(query)

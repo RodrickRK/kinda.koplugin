@@ -54,7 +54,7 @@ end
 
 -- GET a URL, following redirects by hand (GitHub sends downloads to another host).
 -- With sink_file, the body is written there; otherwise it's returned as a string.
-local function fetch(url, sink_file)
+local function fetch_once(url, sink_file)
     local http = require("socket.http")
     local ltn12 = require("ltn12")
     local socket = require("socket")
@@ -79,6 +79,7 @@ local function fetch(url, sink_file)
             })
         end)
         if fh then pcall(fh.close, fh) end
+        logger.dbg("Kinda updater: GET", url:match("^https?://[^/]+"), ok, code)
         if not ok then socketutil:reset_timeout(); return nil, tostring(code) end
         if (code == 301 or code == 302 or code == 303 or code == 307 or code == 308) and headers and headers.location then
             url = headers.location
@@ -90,6 +91,24 @@ local function fetch(url, sink_file)
     socketutil:reset_timeout()
     if code ~= 200 then return nil, "HTTP " .. tostring(code) end
     return body or true
+end
+
+-- A connection can fail while Wi-Fi is still coming up or another plugin is
+-- mid-request ("Operation already in progress", timeouts): try again a couple of times.
+local function fetch(url, sink_file)
+    local body, err
+    for attempt = 1, 3 do
+        body, err = fetch_once(url, sink_file)
+        if body then return body end
+        if err and err:match("^HTTP %d+$") then break end -- a real answer from the server: don't retry
+        logger.warn("Kinda updater: attempt", attempt, "failed:", err)
+        if attempt < 3 then require("socket").sleep(1) end
+    end
+    if err and not err:match("^HTTP %d+$") then
+        err = err:gsub("^HTTP ", "")
+        err = T(_("couldn't connect (%1). Check Wi-Fi and try again."), err)
+    end
+    return nil, err
 end
 
 local function install(zip_path)

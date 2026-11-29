@@ -55,7 +55,7 @@ function Browser:init()
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
         Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
     }
-    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
+    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
     self:request()
 end
 
@@ -195,6 +195,10 @@ function Browser:onSwipe(_, ges)
     elseif ges.direction == "south" then self:close() end
     return true
 end
+
+-- side buttons (page up / page down keys)
+function Browser:onNextPage() self:move(PER); return true end
+function Browser:onPrevPage() self:move(-PER); return true end
 
 function Browser:onClose() self:close(); return true end
 

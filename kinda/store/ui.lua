@@ -110,6 +110,52 @@ local function read_now(file)
     end
 end
 
+-- ---------------------------------------------------------------- cover cache
+-- Covers are saved under koreader/cache/kinda-store, so each one downloads once.
+local CACHE_MAX = 600
+local cache_dir
+local function cover_cache_dir()
+    if not cache_dir then
+        cache_dir = require("datastorage"):getDataDir() .. "/cache/kinda-store"
+        require("util").makePath(cache_dir)
+    end
+    return cache_dir
+end
+
+local function cover_cache_path(url)
+    local ok, sha2 = pcall(require, "ffi/sha2")
+    local name = ok and sha2.md5 and sha2.md5(url) or url:gsub("[^%w]", "_"):sub(-120)
+    return cover_cache_dir() .. "/" .. name
+end
+
+local function read_file(path)
+    local f = io.open(path, "rb")
+    if not f then return end
+    local data = f:read("*a")
+    f:close()
+    return data
+end
+
+local function write_file(path, data)
+    local f = io.open(path, "wb")
+    if f then f:write(data); f:close() end
+end
+
+-- keep the cache from growing forever: drop the oldest covers past CACHE_MAX
+local function prune_cover_cache()
+    local dir = cover_cache_dir()
+    local files = {}
+    for name in lfs.dir(dir) do
+        if name ~= "." and name ~= ".." then
+            local path = dir .. "/" .. name
+            files[#files + 1] = { path = path, t = lfs.attributes(path, "modification") or 0 }
+        end
+    end
+    if #files <= CACHE_MAX then return end
+    table.sort(files, function(a, b) return a.t < b.t end)
+    for i = 1, #files - CACHE_MAX do os.remove(files[i].path) end
+end
+
 -- ---------------------------------------------------------------- drop-down
 local Drop = InputContainer:extend{ name = "kinda_store_drop", items = nil, x = 0, y = 0 }
 
@@ -179,7 +225,7 @@ function Store:init()
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
         Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
     }
-    if Device:hasKeys() then self.key_events = { Back = { { Device.input.group.Back } } } end
+    if Device:hasKeys() then self.key_events = { Back = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
 end
 
 function Store:view() return self.stack[#self.stack] end
@@ -205,17 +251,28 @@ function Store:pump()
     local job = table.remove(self.queue, 1)
     if not job then return end
     self.pumping = true
-    -- a short pause between covers keeps page turns responsive
-    UIManager:scheduleIn(job.first and 0.6 or 0.25, function()
+    local path = cover_cache_path(job.url)
+    local cached = lfs.attributes(path, "mode") == "file"
+    -- covers on the tablet show at once; downloads get a short pause between them
+    -- so page turns stay responsive
+    UIManager:scheduleIn(cached and 0.01 or (job.first and 0.3 or 0.1), function()
         self.pumping = false
         if self.closed then return end
         local bb = false
         local ok, err = pcall(function()
-            local data = job.src and job.src.fetch and job.src.fetch(job.url)
-            if not data or #data == 0 then return end
+            local data = cached and read_file(path)
+            if not data or #data == 0 then
+                data = job.src and job.src.fetch and job.src.fetch(job.url)
+                if not data or #data == 0 then return end
+                write_file(path, data)
+            end
             local RenderImage = require("ui/renderimage")
             local img = RenderImage:renderImageData(data, #data, false)
-            if not img then logger.dbg("Kinda store: cover not decoded", job.url, #data) return end
+            if not img then
+                logger.dbg("Kinda store: cover not decoded", job.url, #data)
+                os.remove(path)
+                return
+            end
             local cw, ch = img:getWidth(), img:getHeight()
             local s = math.max(job.w / cw, job.h / ch) -- fill, crop the overflow
             bb = img:scale(math.max(job.w, math.ceil(cw * s)), math.max(job.h, math.ceil(ch * s)))
@@ -307,7 +364,8 @@ function Store:open_folder(item)
             UIManager:show(InfoMessage:new{ text = err or _("Couldn't open this section."), timeout = 3 })
             return
         end
-        self:push{ kind = "list", title = item.title or page.title, items = page.items, next = page.next }
+        self:push{ kind = "list", title = item.title or page.title, items = page.items, next = page.next,
+            facets = page.facets }
     end)
 end
 
@@ -375,6 +433,131 @@ function Store:other_formats(item)
     if #items == 0 then return end
     UIManager:show(Drop:new{ items = items, x = self.dimen.w - self.pad - math.floor(self.dimen.w * 0.66),
         y = self.other_rect and (self.other_rect.y + self.other_rect.h) or self.header_h }, "ui")
+end
+
+-- ------------------------------------------------ filter, sort, go to page
+function Store:can_filter(v)
+    if v.kind ~= "list" then return false end
+    if v.facets then return true end
+    local n = #(v.all or v.items)
+    return n > (v.per or 5) * 2
+end
+
+local function lower(str)
+    local ok, Utf8Proc = pcall(require, "ffi/utf8proc")
+    if ok and Utf8Proc.lowercase_dumb then
+        local ok2, r = pcall(Utf8Proc.lowercase_dumb, str)
+        if ok2 and r then return r end
+    end
+    return str:lower()
+end
+
+-- rebuild v.items from v.all with the current filter text and sort order
+function Store:apply_view(v)
+    v.all = v.all or v.items
+    local out = {}
+    local q = v.filter and lower(v.filter)
+    for __, it in ipairs(v.all) do
+        if not q or lower((it.title or "") .. " " .. (it.author or "")):find(q, 1, true) then
+            out[#out + 1] = it
+        end
+    end
+    if v.sort then
+        local field = v.sort
+        local keyed = {}
+        for i, it in ipairs(out) do
+            local k = it[field] or ""
+            if field == "author" then -- "Jane Austen" sorts under A for Austen
+                local last = k:match("([^%s,]+)%s*$")
+                if k:find(",") then last = k:match("^([^,]+)") end
+                k = last or k
+            end
+            keyed[i] = { k = lower(k), i = i, it = it }
+        end
+        table.sort(keyed, function(a, b)
+            if a.k ~= b.k then return a.k < b.k end
+            return a.i < b.i
+        end)
+        out = {}
+        for i, e in ipairs(keyed) do out[i] = e.it end
+    end
+    v.items = out
+    v.page = 1
+    self.queue = {}
+    self:refresh()
+end
+
+function Store:ask_filter(v)
+    local InputDialog = require("ui/widget/inputdialog")
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Find in this list"),
+        input = v.filter or "",
+        input_hint = _("Part of a title or author"),
+        buttons = { {
+            { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+            { text = _("Find"), is_enter_default = true, callback = function()
+                local q = dialog:getInputText()
+                UIManager:close(dialog)
+                v.filter = (q and not q:match("^%s*$")) and q or nil
+                self:apply_view(v)
+            end },
+        } },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+function Store:filter_menu(v)
+    local items = {}
+    items[#items + 1] = { text = v.filter and T(_("Find: “%1”…"), v.filter) or _("Find in this list…"),
+        run = function() self:ask_filter(v) end }
+    if v.filter then
+        items[#items + 1] = { text = _("Show all"), run = function() v.filter = nil; self:apply_view(v) end }
+    end
+    items[#items].sep = true
+    local sorts = { { nil, _("Catalogue order") }, { "title", _("Title A–Z") }, { "author", _("Author A–Z") } }
+    for __, so in ipairs(sorts) do
+        items[#items + 1] = { text = so[2], checked = v.sort == so[1],
+            run = function() v.sort = so[1]; self:apply_view(v) end }
+    end
+    if v.facets then
+        items[#items].sep = true
+        for __, f in ipairs(v.facets) do
+            local label = f.title
+            if f.group and f.group ~= "" then label = f.group .. ": " .. f.title end
+            items[#items + 1] = { text = label, checked = f.active,
+                run = function()
+                    if f.active then return end
+                    table.remove(self.stack) -- replace this list with the filtered one
+                    self:open_folder({ title = v.title, ref = f.ref })
+                end }
+        end
+    end
+    local w = math.floor(self.dimen.w * 0.66)
+    UIManager:show(Drop:new{ items = items, x = self.dimen.w - self.pad - w, y = self.header_h - S(4) }, "ui")
+end
+
+function Store:ask_page(v)
+    local pages = v.pages or 1
+    if pages <= 1 then return end
+    local InputDialog = require("ui/widget/inputdialog")
+    local dialog
+    dialog = InputDialog:new{
+        title = _("Go to page"),
+        input_hint = T("1 – %1", pages),
+        input_type = "number",
+        buttons = { {
+            { text = _("Cancel"), id = "close", callback = function() UIManager:close(dialog) end },
+            { text = _("Go"), is_enter_default = true, callback = function()
+                local n = tonumber(dialog:getInputText())
+                UIManager:close(dialog)
+                if n then self:goto_page(v, math.max(1, math.min(pages, math.floor(n)))) end
+            end },
+        } },
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
 end
 
 -- ------------------------------------------------ catalogue switcher
@@ -470,7 +653,18 @@ function Store:paint_header(bb, x, y, v)
         self.back_w = 0
     end
     local label = v.kind == "front" and (v.title .. "  ▾") or v.title or ""
-    local max_w = self.close_x - S(16) - tx
+    local right = self.close_x - S(16)
+    self.filter_rect = nil
+    if self:can_filter(v) then
+        local fl = (v.filter or v.sort) and _("Filter ✓") or _("Filter ▾")
+        local ff = Font:getFace("cfont", F(16))
+        local fw, fh = text_size(fl, ff, true)
+        local fx = right - fw
+        text(bb, fl, ff, x + fx, y + math.floor((self.header_h - fh) / 2), nil, true)
+        self.filter_rect = Geom:new{ x = fx - S(12), y = 0, w = fw + S(24), h = self.header_h }
+        right = fx - S(18)
+    end
+    local max_w = right - tx
     local __, th = text_size(label, self.f_head, true)
     local w = text(bb, label, self.f_head, tx, y + math.floor((self.header_h - th) / 2), max_w, true)
     self.switch_rect = v.kind == "front" and Geom:new{ x = tx - x, y = 0, w = w + S(20), h = self.header_h } or nil
@@ -481,9 +675,18 @@ function Store:paint_footer(bb, x, y, v, pages)
     local fy = y + self.dimen.h - self.footer_h
     self.footer_active = false
     local more = v.next ~= nil
-    if pages <= 1 and not more then return end
+    if pages <= 1 and not more then
+        if v.filter then
+            local f = Font:getFace("cfont", F(15))
+            local label = T(_("%1 found"), #v.items)
+            local lw, lh = text_size(label, f)
+            text(bb, label, f, x + self.dimen.w - self.pad - lw, fy + math.floor((self.footer_h - lh) / 2))
+        end
+        return
+    end
     self.footer_active = true
     local label = more and T(_("Page %1 of %2+"), v.page, pages) or T(_("Page %1 of %2"), v.page, pages)
+    if v.filter then label = T(_("%1 found · "), #v.items) .. label end
     local f = Font:getFace("cfont", F(15))
     local lw, lh = text_size(label, f)
     text(bb, label, f, x + self.dimen.w - self.pad - lw, fy + math.floor((self.footer_h - lh) / 2))
@@ -578,7 +781,7 @@ function Store:paint_front(bb, x, y, v)
         self.feature_rects = {}
         for i, it in ipairs(ft.items) do
             local cx = self.pad + (i - 1) * (cw + gap)
-            self:paint_cover(bb, it.cover_url or it.thumb_url, x + cx, y + top, cw, chh, it.title)
+            self:paint_cover(bb, it.thumb_url or it.cover_url, x + cx, y + top, cw, chh, it.title)
             self.feature_rects[i] = Geom:new{ x = cx, y = top, w = cw, h = chh }
         end
         top = top + chh + S(16)
@@ -606,7 +809,7 @@ function Store:paint_book(bb, x, y, v)
     local top = self.header_h + S(16)
     local cw = math.floor((sw - 2 * self.pad) * 0.4)
     local chh = math.floor(cw * 1.5)
-    self:paint_cover(bb, it.cover_url or it.thumb_url, x + self.pad, y + top, cw, chh, it.title)
+    self:paint_cover(bb, it.thumb_url or it.cover_url, x + self.pad, y + top, cw, chh, it.title)
     local rx = self.pad + cw + S(18)
     local rw = sw - self.pad - rx
     local title = TextBoxWidget:new{ text = it.title or "", face = self.f_title_big, width = rw,
@@ -685,7 +888,14 @@ function Store:goto_page(v, p)
         busy(nil, function()
             local page = src.browse(v.next, v.title)
             if page and page.items and #page.items > 0 then
-                for __, it in ipairs(page.items) do v.items[#v.items + 1] = it end
+                if v.all then -- filtered or sorted: add to the full list, then redo the view
+                    for __, it in ipairs(page.items) do v.all[#v.all + 1] = it end
+                    local keep = v.page
+                    self:apply_view(v)
+                    v.page = keep
+                else
+                    for __, it in ipairs(page.items) do v.items[#v.items + 1] = it end
+                end
                 v.next = page.next
                 v.page = math.min(p, math.ceil(#v.items / (v.per or 1)))
             else
@@ -708,7 +918,8 @@ function Store:onTap(_, ges)
     if p.y < self.header_h then
         if p.x >= (self.close_x or 0) - S(12) then M.close()
         elseif self.back_w > 0 and p.x < self.pad + self.back_w then self:pop()
-        elseif inside(self.switch_rect, p) then self:switcher() end
+        elseif inside(self.switch_rect, p) then self:switcher()
+        elseif inside(self.filter_rect, p) then self:filter_menu(v) end
         return true
     end
     if v.kind == "book" then
@@ -721,7 +932,8 @@ function Store:onTap(_, ges)
     end
     if self.footer_active and p.y >= self.dimen.h - self.footer_h then
         if p.x < self.next_x - S(10) then self:goto_page(v, v.page - 1)
-        elseif p.x < self.next_x + S(50) then self:goto_page(v, v.page + 1) end
+        elseif p.x < self.next_x + S(50) then self:goto_page(v, v.page + 1)
+        else self:ask_page(v) end
         return true
     end
     if v.kind == "front" then
@@ -750,6 +962,18 @@ function Store:onSwipe(_, ges)
     elseif ges.direction == "east" then
         if v.kind ~= "book" and v.page > 1 then self:goto_page(v, v.page - 1) else self:pop() end
     end
+    return true
+end
+
+-- side buttons (page up / page down keys)
+function Store:onNextPage()
+    local v = self:view()
+    if v and v.kind ~= "book" then self:goto_page(v, v.page + 1) end
+    return true
+end
+function Store:onPrevPage()
+    local v = self:view()
+    if v and v.kind ~= "book" then self:goto_page(v, v.page - 1) end
     return true
 end
 
@@ -785,6 +1009,7 @@ function M.show()
         end
         current = w
         UIManager:show(w, "full")
+        pcall(prune_cover_cache)
         local src = Sources.find(G_reader_settings:readSetting("kinda_store_source"))
         if src then
             w:open_source(src)

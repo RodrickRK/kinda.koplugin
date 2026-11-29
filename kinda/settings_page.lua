@@ -172,7 +172,7 @@ function ListPage:init()
         Hold = { GestureRange:new{ ges = "hold", range = self.dimen } },
         Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
     }
-    if Device:hasKeys() then self.key_events = { Back = { { Device.input.group.Back } } } end
+    if Device:hasKeys() then self.key_events = { Back = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
     self:filter()
 end
 
@@ -291,6 +291,10 @@ function ListPage:item_at(pos)
     if i > self.per_page then return end
     return self.items[(self.page - 1) * self.per_page + i]
 end
+
+-- side buttons (page up / page down keys)
+function ListPage:onNextPage() self:goto_page(self.page + 1); return true end
+function ListPage:onPrevPage() self:goto_page(self.page - 1); return true end
 
 function ListPage:goto_page(p)
     p = math.max(1, math.min(self.pages, p))
@@ -457,7 +461,7 @@ function Page:init()
     self.header_h = math.floor(sh * R(0.07))
     self.row_h = math.floor(sh * R(0.085))
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
-    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
+    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
     self.rows = {}
     for _, r in ipairs(ROWS) do
         if r.all or (r.run and r.available()) or (not r.run and #collect(r) > 0) then self.rows[#self.rows + 1] = r end
@@ -538,6 +542,9 @@ function Page:onTap(_, ges)
 end
 
 function Page:onClose() self:close(); return true end
+-- one page only: keep the side buttons from turning the Library hidden underneath
+function Page:onNextPage() return true end
+function Page:onPrevPage() return true end
 
 function Page:close()
     if current == self then current = nil end

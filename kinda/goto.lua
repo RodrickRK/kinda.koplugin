@@ -49,7 +49,7 @@ function GoTo:init()
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
         Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
     }
-    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
+    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
 end
 
 function GoTo:paintTo(bb, x, y)
@@ -164,6 +164,10 @@ function GoTo:onSwipe(_, ges)
     elseif ges.direction == "east" then self:goto_page(self.page - 1) end
     return true
 end
+
+-- side buttons (page up / page down keys)
+function GoTo:onNextPage() self:goto_page(self.page + 1); return true end
+function GoTo:onPrevPage() self:goto_page(self.page - 1); return true end
 
 function GoTo:onClose() self:close(); return true end
 

@@ -59,7 +59,7 @@ function List:init()
         Hold = { GestureRange:new{ ges = "hold", range = self.dimen } },
         Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
     }
-    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
+    if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
 end
 
 function List:info(file)
@@ -203,6 +203,10 @@ function List:onSwipe(_, ges)
     elseif ges.direction == "east" then self:goto_page(self.page - 1) end
     return true
 end
+
+-- side buttons (page up / page down keys)
+function List:onNextPage() self:goto_page(self.page + 1); return true end
+function List:onPrevPage() self:goto_page(self.page - 1); return true end
 
 function List:onClose() self:close(); return true end
 function List:close() UIManager:close(self, "ui") end
