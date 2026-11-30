@@ -56,6 +56,20 @@ function Kinda:init()
     if self.ui and self.ui.document and Settings.get("reader_gestures") then
         require("kinda/reader").install(self.ui)
     end
+    -- The cover browser is loaded by now: make sure Library covers fill their tiles.
+    if self.ui and not self.ui.document then
+        local Covers = require("kinda/covers")
+        local was = Covers.installed()
+        local ok, err = pcall(Covers.install)
+        if not ok then logger.warn("Kinda: covers not installed:", err) end
+        if ok and not was and Covers.installed() then
+            -- the first page was built before the hook: redraw it with filled covers
+            local ui = self.ui
+            UIManager:nextTick(function()
+                if ui.file_chooser then pcall(ui.file_chooser.updateItems, ui.file_chooser) end
+            end)
+        end
+    end
     -- The file browser was just created (startup, or back from a book): show Home.
     if self.ui and not self.ui.document and Settings.get("home") then
         UIManager:nextTick(function() require("kinda/home").show() end)

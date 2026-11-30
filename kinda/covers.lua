@@ -71,23 +71,33 @@ local function fill(item)
     if old then old:free() end
 end
 
+local installed = false
+function M.installed() return installed end
+
+--- Hook the cover tile. Called at start-up and again when the Library opens:
+--- the cover browser plugin may not be loadable yet the first time.
 function M.install()
+    if installed then return true end
     local ok, MosaicMenu = pcall(require, "mosaicmenu")
-    if not ok or type(MosaicMenu) ~= "table" then return end -- cover browser not loaded
+    if not ok or type(MosaicMenu) ~= "table" then return false end -- not loaded yet
     local Item = find_item_class(MosaicMenu)
     if not (Item and Item.update) then
         logger.warn("Kinda: cover tile not found; covers keep KOReader's sizes")
-        return
+        return false
     end
+    installed = true
     local orig_update = Item.update
     Item.update = function(self, ...)
         local r = orig_update(self, ...)
         if enabled() then
+            -- no "has a description" box beside the cover (a Kindle has none)
+            self.has_description = nil
             local ok2, err = pcall(fill, self)
             if not ok2 then logger.warn("Kinda covers:", err) end
         end
         return r
     end
+    return true
 end
 
 return M
