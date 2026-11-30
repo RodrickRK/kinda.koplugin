@@ -40,6 +40,10 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - Covers are saved on the device and catalogue pages are kept for 6 hours, so the Store opens quickly after the first visit (covers in `koreader/cache/kinda-store`).
   - A book page with cover, description and **Download** (EPUB first; **Other formats** for the rest). Books are saved to a **Store** folder in your Library. Then **Read now** or **Add to Up next**.
   - Other plugins can add their own sources to the Store; see [Store sources for plugin authors](#store-sources-for-plugin-authors).
+- **One layout for every book.** Like a Kindle, every book opens with the same font, size, line spacing, margins and boldness. Change a book's layout and that book keeps your changes. **Aa → Layout → Use for all books** makes the current layout the one every book uses, and **Reset** puts a changed book back on it. Publisher page margins are ignored so pages match from book to book. Turn it off under Settings → Appearance.
+- **Book menu.** Hold a book (on Home, in the Library or in Up next) for a Kindle-style menu: Read, Add to / Remove from Up next, Mark as finished, Add to collection, About this book, Delete, and More options… for KOReader's full file menu.
+- **Same-size covers.** In the Library every cover fills the same book-shaped tile (the overflow is cropped), like a Kindle, instead of wide and narrow covers showing at different sizes.
+- **All your books in one list.** The Library's ALL, READING and FINISHED show every book, including books inside folders such as the Store folder, without folder tiles. Turn it off under Settings → Appearance (Library shows all books) to get folders back.
 - **Up next list.** UP NEXT and "+N MORE" on Home open a list of every book up next, with covers.
 - **Plugin store.** If the [App Store plugin](https://github.com/omer-faruq/appstore.koplugin) is installed, **Plugin store** appears in Settings and the Library ⋮ menu, for finding and updating plugins. Kinda only opens it; it's a separate plugin.
 - **Page browser.** Swipe up from the bottom of a page (or tap Pages in the toolbar) for a 3×3 grid of page thumbnails.

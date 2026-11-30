@@ -291,6 +291,12 @@ rebuild = function()
 end
 
 function M.install()
+    -- Like a Kindle, the Library lists every book (books in folders too, such as the
+    -- Store folder) instead of folders. KOReader's own "flat view", switched on for
+    -- this session only, so turning Kinda off brings folders back.
+    if Settings.get("library_flat") then
+        require("ui/widget/filechooser").show_flat_view = true
+    end
     local TitleBar = require("ui/widget/titlebar")
     local orig_new = TitleBar.new
     TitleBar.new = function(cls, t, ...)

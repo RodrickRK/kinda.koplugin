@@ -36,6 +36,12 @@ local function install_once()
     if not ok then logger.warn("Kinda: control centre not installed:", err) end
     ok, err = pcall(function() require("kinda/lock_screen").install() end)
     if not ok then logger.warn("Kinda: lock screen not installed:", err) end
+    ok, err = pcall(function() require("kinda/covers").install() end)
+    if not ok then logger.warn("Kinda: covers not installed:", err) end
+    ok, err = pcall(function() require("kinda/layout").install() end)
+    if not ok then logger.warn("Kinda: layout not installed:", err) end
+    ok, err = pcall(function() require("kinda/book_menu").install() end)
+    if not ok then logger.warn("Kinda: book menu not installed:", err) end
     ok, err = pcall(function() require("kinda/navbar").install() end)
     if not ok then logger.warn("Kinda: navbar not installed:", err) end
 end
@@ -77,6 +83,10 @@ function Kinda:addToMainMenu(menu_items)
             toggle("navbar", _("Bottom bar (Home, book cover, Library)")),
             toggle("toolbar", _("Reading toolbar (centre tap)")),
             toggle("store", _("Store (cart beside the search box)")),
+            toggle("book_menu", _("Kindle-style menu when holding a book")),
+            toggle("library_flat", _("Library shows all books (no folders)")),
+            toggle("library_covers_fill", _("Library covers all the same size")),
+            toggle("same_layout", _("Same layout for every book (unless you change one)")),
             toggle("settings_page", _("Kindle-style Settings page")),
             toggle("control_centre", _("Control centre (swipe down from the top)")),
             toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),

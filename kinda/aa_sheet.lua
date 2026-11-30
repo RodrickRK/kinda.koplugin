@@ -96,7 +96,7 @@ local function current_look(ui)
 end
 
 local function apply_look(ui, look)
-    if look.font_face and ui.font then ui.font:onSetFont(look.font_face) end
+    if look.font_face and ui.font then ui.font:onSetFont(look.font_face); require("kinda/layout").mark_custom(ui) end
     if look.font_size then ui:handleEvent(Event:new("SetFontSize", look.font_size)) end
     if look.line_spacing then ui:handleEvent(Event:new("SetLineSpace", look.line_spacing)) end
     if look.h_margin then
@@ -217,7 +217,7 @@ local function font_tab(tb, W)
         local face = faces[i]
         local is_cur = face == cur
         g[#g + 1] = btn(tb, face .. (is_cur and "   ✓" or ""), function()
-            if ui.font then ui.font:onSetFont(face) end
+            if ui.font then ui.font:onSetFont(face); require("kinda/layout").mark_custom(ui) end
             tb:refresh()
         end, { width = W, align = "left", border = is_cur, face = font_file(face), size = 18 })
     end
@@ -300,6 +300,16 @@ local function layout_tab(tb, W)
         g[#g + 1] = row(W, _("Alignment"),
             btn(tb, _("Left"), function() set_alignment(ui, true); tb:refresh() end, { bold = left, size = 15 }),
             btn(tb, _("Justified"), function() set_alignment(ui, false); tb:refresh() end, { bold = not left, size = 15 }))
+    end
+    -- shared layout: make this one the layout for every book, or go back to it
+    local Layout = require("kinda/layout")
+    if Layout.enabled() then
+        g[#g + 1] = gap(S(14))
+        local buttons = { btn(tb, _("Use for all books"), function() Layout.use_for_all(ui); tb:refresh() end, { size = 15 }) }
+        if Layout.is_custom(ui) then
+            buttons[#buttons + 1] = btn(tb, _("Reset"), function() Layout.reset(ui); tb:refresh() end, { size = 15 })
+        end
+        g[#g + 1] = row(W, Layout.is_custom(ui) and _("This book") or _("All books"), unpack(buttons))
     end
     return g
 end

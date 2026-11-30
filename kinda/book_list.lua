@@ -194,7 +194,7 @@ end
 
 function List:onHold(_, ges)
     local file = self:file_at(ges.pos)
-    if file and self.on_hold then self.on_hold(file) end
+    if file and self.on_hold then self.on_hold(file, self) end
     return true
 end
 

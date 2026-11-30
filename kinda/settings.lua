@@ -10,6 +10,10 @@ M.DEFAULTS = {
     control_centre  = true, -- swipe down from the top: Wi-Fi, dark mode, rotate, refresh
     lock_screen     = true, -- clock, date and quote over the sleep screen (Kobo/Kindle)
     settings_page   = true, -- Kindle-like Settings list instead of KOReader's menu
+    book_menu       = true, -- Kindle-style menu when holding a book
+    same_layout     = true, -- every book opens with the shared layout unless changed by hand
+    library_flat    = true,
+    library_covers_fill = true, -- Library covers fill the same 2:3 tile -- Library shows every book (no folders), like a Kindle
     store           = true, -- Store (OPDS catalogues + plugin sources), cart beside the search box
     ui_size         = "large", -- standard | large | xlarge (kinda/ui.lua)
 }

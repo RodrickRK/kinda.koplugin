@@ -45,11 +45,7 @@ local function open_book(file)
 end
 
 local function book_menu(file)
-    local f = fm()
-    local fc = f and f.file_chooser
-    if fc and fc.showFileDialog then
-        fc:showFileDialog({ path = file, is_file = true, text = Data.info(file).title })
-    end
+    require("kinda/book_menu").show(file, { on_open = open_book })
 end
 
 local function open_library(collate)
@@ -67,7 +63,12 @@ local function open_up_next(files)
         title = _("Up next"),
         files = files or {},
         on_open = open_book,
-        on_hold = book_menu,
+        on_hold = function(file, list)
+            require("kinda/book_menu").show(file, { on_open = function(f)
+                if list then list:close() end
+                open_book(f)
+            end })
+        end,
     }
 end
 
@@ -420,6 +421,15 @@ function M.show()
 end
 
 function M.is_shown() return current ~= nil end
+
+--- Rebuild Home after a book changed (status, Up next, deleted…).
+function M.refresh()
+    if not current then return end
+    for _, bb in pairs(current.scaled) do if bb then bb:free() end end
+    current.scaled, current.infos = {}, {}
+    current:layout()
+    UIManager:setDirty(current, "ui")
+end
 
 --- Class-level hooks: KOReader's Home action shows Kinda Home, and Home closes
 --- whenever the file browser closes (e.g. a book opened from a dialog).
