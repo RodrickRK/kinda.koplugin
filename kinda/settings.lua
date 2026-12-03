@@ -16,6 +16,8 @@ M.DEFAULTS = {
     library_flat    = true,
     library_covers_fill = true, -- Library covers fill the same 2:3 tile -- Library shows every book (no folders), like a Kindle
     store           = true, -- Store (OPDS catalogues + plugin sources), cart beside the search box
+    store_zlibrary  = true, -- bundled Z-Library Store source
+    store_annas     = true, -- bundled Anna's Archive Store source
     ui_size         = "large", -- standard | large | xlarge (kinda/ui.lua)
 }
 

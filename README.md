@@ -39,6 +39,8 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - Long lists have **Filter ▾**: find in the list by title or author, sort by title or author, and the catalogue's own filters where it has them. Tap **Page 1 of N** to jump to a page.
   - Covers are saved on the device and catalogue pages are kept for 6 hours, so the Store opens quickly after the first visit (covers in `koreader/cache/kinda-store`).
   - A book page with cover, description and **Download** (EPUB first; **Other formats** for the rest). Books are saved to a **Store** folder in your Library. Then **Read now** or **Add to Up next**.
+  - **Z-Library** is built in (`Most popular`, `Recommended`, `Favorites`, `Downloaded`, `Booklists`, search and download). Sign in directly via the Store switcher (**Z-Library account…**) or **Settings → Appearance → Z-Library account…** using Email & Password or Session Tokens (`userId`/`userKey`), set or auto-discover a mirror, and toggle it under **Settings → Appearance → Store: Z-Library**.
+  - **Anna's Archive** is built in (Browse LibGen, search and download), and can be toggled under **Settings → Appearance → Store: Anna's Archive**.
   - Other plugins can add their own sources to the Store; see [Store sources for plugin authors](#store-sources-for-plugin-authors).
 - **One layout for every book.** Like a Kindle, every book opens with the same font, size, line spacing, margins and boldness. Change a book's layout and that book keeps your changes. **Aa → Layout → Use for all books** makes the current layout the one every book uses, and **Reset** puts a changed book back on it. Publisher page margins are ignored so pages match from book to book. Turn it off under Settings → Appearance.
 - **Book menu.** Hold a book (on Home, in the Library or in Up next) for a Kindle-style menu: Read, Add to / Remove from Up next, Mark as finished, Add to collection, About this book, Delete, and More options… for KOReader's full file menu. If the book came from your Goodreads export, your rating and the Goodreads average show under its title.
@@ -147,6 +149,8 @@ The full description is at the top of `kinda/store/sources.lua`.
 
 Kinda is released under the [PolyForm Noncommercial License 1.0.0](LICENSE). You may use, change and share it for any **non-commercial** purpose. Commercial use is not allowed.
 
-KOReader itself is licensed under AGPL-3.0, which is a different licence. Kinda is a separate plugin that doesn't include any KOReader code. If you redistribute Kinda together with KOReader, check that what you are doing fits both licences.
+KOReader itself is licensed under AGPL-3.0, which is a different licence. If you redistribute Kinda together with KOReader, check that what you are doing fits both licences.
+
+Bundled Store backends under `kinda/vendor/zlibrary/` ([ZlibraryKO/zlibrary.koplugin](https://github.com/ZlibraryKO/zlibrary.koplugin)) and `kinda/vendor/annas/` ([fischer-hub/annas.koplugin](https://github.com/fischer-hub/annas.koplugin)) are licensed under AGPL-3.0 (see their respective `LICENSE` files). Note that PolyForm Noncommercial 1.0.0 and AGPL-3.0 have differing terms if redistributing combined releases publicly.
 
 Kinda is an independent project. It is not affiliated with, endorsed by, or connected to Amazon or Kindle. "Kindle" is a trademark of Amazon.com, Inc. or its affiliates and is used here only to describe the style.

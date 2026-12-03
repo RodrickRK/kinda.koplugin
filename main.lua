@@ -89,13 +89,13 @@ function Kinda:onNetworkConnected()
 end
 
 function Kinda:addToMainMenu(menu_items)
-    local function toggle(key, text)
+    local function toggle(key, text, no_restart)
         return {
             text = text,
             checked_func = function() return Settings.get(key) end,
             callback = function()
                 Settings.toggle(key)
-                UIManager:askForRestart()
+                if not no_restart then UIManager:askForRestart() end
             end,
         }
     end
@@ -109,6 +109,8 @@ function Kinda:addToMainMenu(menu_items)
             toggle("navbar", _("Bottom bar (Home, book cover, Library)")),
             toggle("toolbar", _("Reading toolbar (centre tap)")),
             toggle("store", _("Store (cart beside the search box)")),
+            toggle("store_zlibrary", _("Store: Z-Library"), true),
+            toggle("store_annas", _("Store: Anna's Archive"), true),
             toggle("book_menu", _("Kindle-style menu when holding a book")),
             toggle("library_flat", _("Library shows all books (no folders)")),
             toggle("library_covers_fill", _("Library covers all the same size")),
@@ -134,6 +136,13 @@ function Kinda:addToMainMenu(menu_items)
                     end
                     return t
                 end)(),
+            },
+            {
+                text = _("Z-Library account…"),
+                enabled_func = function()
+                    return Settings.get("store") and Settings.get("store_zlibrary")
+                end,
+                callback = function() require("kinda/store/zlibrary_account").show() end,
             },
             {
                 text = _("Goodreads…"),

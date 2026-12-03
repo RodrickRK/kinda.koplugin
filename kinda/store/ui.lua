@@ -337,7 +337,7 @@ function Store:open_source(src)
         local v = { kind = "front", title = src.title, items = page.items, next = page.next, error = page.error,
             can_search = src.search ~= nil and (page.can_search ~= false) }
         -- the first folder becomes the cover row at the top, like a Kindle store's featured row
-        local first = page.items[1]
+        local first = not page.no_feature and page.items[1]
         if first and first.ref then
             local fp = src.browse(first.ref, first.title)
             if fp and fp.items then
@@ -361,7 +361,9 @@ function Store:open_folder(item)
     busy(nil, function()
         local page, err = src.browse(item.ref, item.title)
         if not page then
-            UIManager:show(InfoMessage:new{ text = err or _("Couldn't open this section."), timeout = 3 })
+            if err ~= false then
+                UIManager:show(InfoMessage:new{ text = err or _("Couldn't open this section."), timeout = 3 })
+            end
             return
         end
         self:push{ kind = "list", title = item.title or page.title, items = page.items, next = page.next,
@@ -386,7 +388,9 @@ function Store:ask_search()
                 busy(_("Searching…"), function()
                     local page, err = src.search(q)
                     if not page then
-                        UIManager:show(InfoMessage:new{ text = err or _("The search failed."), timeout = 3 })
+                        if err ~= false then
+                            UIManager:show(InfoMessage:new{ text = err or _("The search failed."), timeout = 3 })
+                        end
                         return
                     end
                     self:push{ kind = "list", title = T(_("Results for “%1”"), q), items = page.items, next = page.next,
@@ -400,6 +404,18 @@ function Store:ask_search()
 end
 
 function Store:open_book(item)
+    local src = self.src
+    if src and src.details and not item._detailed then
+        busy(nil, function()
+            local detailed = src.details(item.book, item)
+            if type(detailed) == "table" then
+                for k, v in pairs(detailed) do item[k] = v end
+                item._detailed = true
+            end
+            self:push{ kind = "book", title = item.title, item = item }
+        end)
+        return
+    end
     self:push{ kind = "book", title = item.title, item = item }
 end
 
@@ -564,12 +580,22 @@ end
 function Store:switcher()
     local items = {}
     local list = Sources.list()
+    local has_zlibrary = false
     for __, s in ipairs(list) do
+        if s.id == "zlibrary" then has_zlibrary = true end
         items[#items + 1] = { text = s.title, checked = self.src and s.id == self.src.id,
             run = function() self:open_source(s) end }
     end
     if #items > 0 then items[#items].sep = true end
     items[#items + 1] = { text = _("Add a catalogue…"), run = function() self:edit_catalogue(nil) end }
+    if has_zlibrary then
+        items[#items + 1] = {
+            text = _("Z-Library account…"),
+            run = function()
+                require("kinda/store/zlibrary_account").show(function() M.refresh_source("zlibrary") end)
+            end,
+        }
+    end
     if self.src and self.src.kind == "opds" then
         items[#items + 1] = { text = T(_("Edit %1…"), self.src.title), run = function() self:edit_catalogue(self.src.index) end }
     end
@@ -994,6 +1020,16 @@ function M.close()
         local w = current
         current = nil
         UIManager:close(w, "full")
+    end
+end
+
+function M.refresh_source(id)
+    if not current or not current.src then return end
+    if id and current.src.id ~= id then return end
+    if #current.stack <= 1 then
+        current:open_source(current.src)
+    else
+        current:refresh()
     end
 end
 

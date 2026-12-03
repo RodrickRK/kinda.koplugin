@@ -356,13 +356,32 @@ end
 
 -- ------------------------------------------------------------ all sources
 function M.list()
-    local out = {}
+    local out, seen = {}, {}
+    local function add_plugin(s)
+        if type(s) == "table" and s.id and s.title and type(s.browse) == "function" and not seen[s.id] then
+            seen[s.id] = true
+            out[#out + 1] = setmetatable({ kind = "plugin" }, { __index = s })
+        end
+    end
     for i, s in ipairs(M.servers()) do
         if s.url then out[#out + 1] = opds_source(s, i) end
     end
     for __, s in ipairs(rawget(_G, "KindaStoreSources") or {}) do
-        if type(s) == "table" and s.id and s.title and type(s.browse) == "function" then
-            out[#out + 1] = setmetatable({ kind = "plugin" }, { __index = s })
+        add_plugin(s)
+    end
+    local Settings = require("kinda/settings")
+    if Settings.get("store_zlibrary") then
+        local ok, zl = pcall(require, "kinda/store/zlibrary")
+        if ok and zl and zl.source then
+            local ok_src, src = pcall(zl.source)
+            if ok_src then add_plugin(src) end
+        end
+    end
+    if Settings.get("store_annas") then
+        local ok_aa, aa = pcall(require, "kinda/store/annas")
+        if ok_aa and aa and aa.source then
+            local ok_src, src = pcall(aa.source)
+            if ok_src then add_plugin(src) end
         end
     end
     return out
