@@ -78,6 +78,10 @@ end
 local function items_for(file, opts)
     local f = fm()
     local pct, status = Data.book_state(file)
+    local function changed()
+        refresh_all()
+        if opts.on_change then pcall(opts.on_change) end
+    end
     local list = {
         { text = _("Read"), run = function()
             if opts.on_open then opts.on_open(file) else
@@ -86,22 +90,25 @@ local function items_for(file, opts)
             end
         end },
         { text = in_up_next(file) and _("Remove from Up next") or _("Add to Up next"),
-          run = function() toggle_up_next(file); refresh_all() end },
+          run = function() toggle_up_next(file); changed() end },
         { text = status == "complete" and _("Mark as not finished") or _("Mark as finished"),
-          run = function() set_status(file, status == "complete" and "reading" or "complete"); refresh_all() end },
+          run = function() set_status(file, status == "complete" and "reading" or "complete"); changed() end },
     }
-    if f and f.collections and f.collections.genAddToCollectionButton then
-        list[#list + 1] = { text = _("Add to collection…"), run = function()
-            local btn = f.collections:genAddToCollectionButton(file, nil, refresh_all)
-            btn.callback()
-        end }
+    list[#list + 1] = { text = _("Add to collection…"), run = function()
+        local page = require("kinda/collections").pick(file, function(did) if did then changed() end end)
+        if not page and f and f.collections and f.collections.genAddToCollectionButton then
+            f.collections:genAddToCollectionButton(file, nil, changed).callback() -- KOReader's picker
+        end
+    end }
+    for __, it in ipairs(opts.extra or {}) do
+        list[#list + 1] = { text = it.text, run = it.run }
     end
     if f and f.bookinfo and f.bookinfo.show then
         list[#list + 1] = { text = _("About this book"), run = function() f.bookinfo:show(file) end }
     end
     if f and f.showDeleteFileDialog then
         list[#list + 1] = { text = _("Delete…"), run = function()
-            f:showDeleteFileDialog(file, refresh_all)
+            f:showDeleteFileDialog(file, changed)
         end }
     end
     local fc = f and f.file_chooser
@@ -137,8 +144,12 @@ function Menu:init()
     local prog = status == "complete" and _("Finished") or (pct and pct > 0 and (math.floor(pct * 100 + 0.5) .. "%")) or nil
     if prog then sub = sub ~= "" and (sub .. " · " .. prog) or prog end
     self.sub = sub
-    self.sub_h = sub ~= "" and (TextWidget:new{ text = "Ag", face = Font:getFace("cfont", F(14)) }:getSize().h + S(4)) or 0
-    self.head_h = self.pad + self.title_h + self.sub_h + self.pad
+    local line_h = TextWidget:new{ text = "Ag", face = Font:getFace("cfont", F(14)) }:getSize().h + S(4)
+    self.sub_h = sub ~= "" and line_h or 0
+    local okG, gr = pcall(function() return require("kinda/goodreads").rating_line(self.file) end)
+    self.gr = okG and gr or nil
+    self.gr_h = self.gr and line_h or 0
+    self.head_h = self.pad + self.title_h + self.sub_h + self.gr_h + self.pad
     self.h = self.head_h + #self.items * self.row_h + S(6)
     self.y = math.floor((sh - self.h) / 2)
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
@@ -154,6 +165,11 @@ function Menu:paintTo(bb, x, y)
         local t = TextWidget:new{ text = self.sub, face = Font:getFace("cfont", F(14)),
             max_width = self.w - 2 * self.pad, fgcolor = Blitbuffer.COLOR_DARK_GRAY }
         t:paintTo(bb, px + self.pad, py + self.pad + self.title_h + S(4)); t:free()
+    end
+    if self.gr then
+        local t = TextWidget:new{ text = self.gr, face = Font:getFace("cfont", F(14)),
+            max_width = self.w - 2 * self.pad, fgcolor = Blitbuffer.COLOR_DARK_GRAY }
+        t:paintTo(bb, px + self.pad, py + self.pad + self.title_h + self.sub_h + S(4)); t:free()
     end
     bb:paintRect(px, py + self.head_h - S(1), self.w, S(2), Blitbuffer.COLOR_BLACK)
     local f = Font:getFace("cfont", F(17))
@@ -193,7 +209,20 @@ function Menu:onCloseWidget()
     if self.title_w then self.title_w:free(); self.title_w = nil end
 end
 
---- Show the menu for a book. opts.on_open(file) replaces "Read" (e.g. to close a list first).
+M.set_status = set_status
+
+--- Add books (a set of paths) to Up next.
+function M.add_up_next(files)
+    local RC = require("readcollection")
+    if not RC.coll[UP_NEXT] then RC:addCollection(UP_NEXT) end
+    RC:addItemsMultiple(files, { [UP_NEXT] = true })
+    RC:write({ [UP_NEXT] = true })
+end
+
+--- Show the menu for a book.
+--- opts.on_open(file) replaces "Read" (e.g. to close a list first);
+--- opts.extra = { {text, run} } adds rows after "Add to collection…";
+--- opts.on_change() runs after the book changes (status, Up next, collections, deleted).
 function M.show(file, opts)
     if not file then return false end
     local ok, m = pcall(Menu.new, Menu, { file = file, opts = opts })
@@ -205,7 +234,7 @@ function M.show(file, opts)
     return true
 end
 
---- Library: holding a book opens Kinda's menu (folders and select mode keep KOReader's).
+--- Library: holding a book opens Kinda's menu; in select mode, Kinda's select menu.
 function M.install()
     local FileManager = require("apps/filemanager/filemanager")
     local orig = FileManager.setupLayout
@@ -217,9 +246,12 @@ function M.install()
             local orig_hold = fc.onFileHold
             local fm_self = self
             fc.onFileHold = function(chooser, item)
-                if require("kinda/settings").get("book_menu") and item and item.is_file
-                        and not fm_self.selected_files and item.path then
-                    if M.show(item.path) then return true end
+                if require("kinda/settings").get("book_menu") then
+                    if fm_self.selected_files then -- select mode: Kinda's select menu
+                        if require("kinda/select_mode").show(fm_self) then return true end
+                    elseif item and item.is_file and item.path then
+                        if M.show(item.path) then return true end
+                    end
                 end
                 return orig_hold(chooser, item)
             end

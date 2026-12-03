@@ -1,10 +1,11 @@
--- Kinda book list: a full-screen Kindle-style list of books, used for "Up next".
+-- Kinda book list: a full-screen Kindle-style list of books, used for "Up next",
+-- collections and reading history.
 --   Up next                                         ✕
 --   [cover]  Title
 --            Author                             27%
 --   ...
 --   ‹ ›                                  Page 1 of 3
--- Tap a book to open it, hold for KOReader's book menu, swipe left/right to page.
+-- Tap a book to open it, hold for Kinda's book menu, swipe left/right to page.
 local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
 local Font = require("ui/font")
@@ -37,7 +38,8 @@ local List = InputContainer:extend{
     title = "",
     files = nil,
     on_open = nil, -- function(file)
-    on_hold = nil, -- function(file)
+    on_hold = nil, -- function(file, list)
+    empty = nil,   -- text when there are no books
 }
 
 function List:init()
@@ -97,7 +99,7 @@ function List:paintTo(bb, x, y)
     bb:paintRect(x, y + self.header_h - S(2), sw, S(2), Blitbuffer.COLOR_BLACK)
 
     if #self.files == 0 then
-        local e = TextBoxWidget:new{ text = _("Nothing up next. Add books to a collection called \"To Be Read\", or add some unread books to your library."),
+        local e = TextBoxWidget:new{ text = self.empty or _("Nothing up next. Add books to a collection called \"To Be Read\", or add some unread books to your library."),
             face = Font:getFace("cfont", F(16)), width = sw - 2 * self.pad }
         e:paintTo(bb, x + self.pad, y + self.header_h + S(20)); e:free()
         return
@@ -154,6 +156,16 @@ function List:paintTo(bb, x, y)
         arrow("‹", self.pad, self.page > 1)
         arrow("›", self.next_x, self.page < self.pages)
     end
+end
+
+--- Replace the books shown (after one is removed, say) and repaint.
+function List:set_files(files)
+    self.files = files or {}
+    self.pages = math.max(1, math.ceil(#self.files / self.per_page))
+    self.page = math.min(self.page, self.pages)
+    for __, sbb in pairs(self.scaled) do sbb:free() end
+    self.scaled = {}
+    UIManager:setDirty(self, "ui")
 end
 
 function List:goto_page(p)
@@ -216,7 +228,8 @@ function List:onCloseWidget()
     self.scaled = {}
 end
 
---- Show a list of books. opts: title, files, on_open(file), on_hold(file)
+--- Show a list of books. opts: title, files, empty, on_open(file), on_hold(file, list).
+--- Returns the list (truthy) or false.
 function M.show(opts)
     local ok, w = pcall(List.new, List, opts)
     if not ok then
@@ -224,7 +237,7 @@ function M.show(opts)
         return false
     end
     UIManager:show(w, "ui")
-    return true
+    return w
 end
 
 return M

@@ -41,7 +41,13 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - A book page with cover, description and **Download** (EPUB first; **Other formats** for the rest). Books are saved to a **Store** folder in your Library. Then **Read now** or **Add to Up next**.
   - Other plugins can add their own sources to the Store; see [Store sources for plugin authors](#store-sources-for-plugin-authors).
 - **One layout for every book.** Like a Kindle, every book opens with the same font, size, line spacing, margins and boldness. Change a book's layout and that book keeps your changes. **Aa → Layout → Use for all books** makes the current layout the one every book uses, and **Reset** puts a changed book back on it. Publisher page margins are ignored so pages match from book to book. Turn it off under Settings → Appearance.
-- **Book menu.** Hold a book (on Home, in the Library or in Up next) for a Kindle-style menu: Read, Add to / Remove from Up next, Mark as finished, Add to collection, About this book, Delete, and More options… for KOReader's full file menu.
+- **Book menu.** Hold a book (on Home, in the Library or in Up next) for a Kindle-style menu: Read, Add to / Remove from Up next, Mark as finished, Add to collection, About this book, Delete, and More options… for KOReader's full file menu. If the book came from your Goodreads export, your rating and the Goodreads average show under its title.
+- **Collections.** Library ⋮ → Collections lists your collections with how many books each holds. Tap one to see its books, hold it to rename or delete it, and + makes a new one. **Add to collection…** in the book menu shows ticks for the collections a book is in.
+- **Reading history.** Library ⋮ → Reading history: every book you've opened, newest first, with covers. Hold a book for the book menu plus **Remove from history**.
+- **Folder shortcuts.** Library ⋮ → Folder shortcuts: tap one to go there, hold it to rename or remove it (or paste, move or copy books into it), and + adds the folder you're in or one you choose.
+- **Select books.** In select mode, ⋮ or holding a book opens one menu for the selection: Select all, Deselect all, Add to Up next, Mark as finished or reading, Add to collection…, Move to…, Copy to…, Delete… and More options… (KOReader's own).
+- **Before you go.** When you reach the end of a book, a Kindle-style page replaces KOReader's pop-up: rate it with stars, write a short review, mark it finished, and start the next book from Up next. It honours KOReader's own "end of document" setting, and you can turn it off under Tools → Kinda. Ratings and reviews are KOReader's own (the same ones as in the book's status page).
+- **Goodreads.** Settings → Goodreads. See [Goodreads](#goodreads) below.
 - **Same-size covers.** In the Library every cover fills the same book-shaped tile (the overflow is cropped), like a Kindle, instead of wide and narrow covers showing at different sizes.
 - **All your books in one list.** The Library's ALL, READING and FINISHED show every book, including books inside folders such as the Store folder, without folder tiles. Turn it off under Settings → Appearance (Library shows all books) to get folders back.
 - **Up next list.** UP NEXT and "+N MORE" on Home open a list of every book up next, with covers.
@@ -77,6 +83,22 @@ You can also update by hand: replace the `kinda.koplugin` folder with the new on
 ### Using ZenOS or another UI plugin?
 
 Plugins that replace KOReader's home screen, navbar or reader menus (for example ZenOS or SimpleUI) clash with Kinda. Disable them first under **Tools → More tools → Plugin management**, then restart.
+
+## Goodreads
+
+Goodreads closed its API in 2020, so Kinda never signs in and never asks for your password. It works with the files and public pages Goodreads still offers.
+
+- **Import your shelves.** On goodreads.com go to My Books → Import and export → **Export library**, and put `goodreads_library_export.csv` on your device (the Download folder or your KOReader home folder). Then Settings → Goodreads → **Import**. Kinda matches books by ISBN, then by title and author, shows what it will change, and then:
+  - *Read* books are marked finished, *Currently reading* as reading, and *Want to Read* books go on Up next.
+  - Your star ratings and reviews are copied onto the matching books.
+  - Your other shelves become collections.
+  - If you've already rated or finished a book on the tablet, the tablet wins.
+  - **Not on this tablet** lists the books it couldn't match.
+- **Ratings in Kinda.** Your rating and the Goodreads average show in the book menu, and About this book gets Goodreads rating, Goodreads shelves and Read on Goodreads.
+- **Send your ratings back.** Settings → Goodreads → **Export to Goodreads** writes `goodreads_import_from_kinda_<date>.csv` to your home folder with only the books whose rating, review or finished/reading status changed since the last import or export. Upload it on goodreads.com → My Books → Import and export → **Import books**.
+- **Want to Read sync (optional).** Type the number from your Goodreads profile link once (goodreads.com/user/show/**12345678**-name). Kinda then reads your Want to Read shelf from Goodreads' public shelf widget: **Sync Want to Read** now, or automatically once a day when Wi-Fi is already on. Books on the shelf that are on your tablet go on Up next; a book you remove from Up next isn't added again.
+  - Only works if your Goodreads shelves are public. It sees the 100 most recently added books. The widget is undocumented, so Goodreads may change or remove it.
+- **Wishlist in the Store.** The Store's catalogue switcher gets **Goodreads: Want to Read**: the books on that shelf that aren't on your tablet, with covers. **Download** lets you pick one of your catalogues to search for the book. Catalogues that don't support search are left out after the first try.
 
 ## Store sources for plugin authors
 

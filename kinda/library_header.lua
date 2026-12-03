@@ -252,10 +252,12 @@ local function top_tap(tb, ges)
         require("kinda/store/cart").open()
         return true
     elseif inside(L.more) then
-        -- Kinda's drop-down; in select mode keep KOReader's (Delete/Move/Copy…)
-        if fm.selected_files or not require("kinda/library_menu").show(fm, (tb._kinda_y or 0) + L.more.y + L.more.h) then
-            if fm.onShowPlusMenu then fm:onShowPlusMenu() end
-        end
+        -- Kinda's drop-down; in select mode, Kinda's select menu
+        local below = (tb._kinda_y or 0) + L.more.y + L.more.h
+        local shown
+        if fm.selected_files then shown = require("kinda/select_mode").show(fm, below)
+        else shown = require("kinda/library_menu").show(fm, below) end
+        if not shown and fm.onShowPlusMenu then fm:onShowPlusMenu() end
         return true
     end
 end

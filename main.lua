@@ -42,6 +42,10 @@ local function install_once()
     if not ok then logger.warn("Kinda: layout not installed:", err) end
     ok, err = pcall(function() require("kinda/book_menu").install() end)
     if not ok then logger.warn("Kinda: book menu not installed:", err) end
+    ok, err = pcall(function() require("kinda/before_you_go").install() end)
+    if not ok then logger.warn("Kinda: before you go not installed:", err) end
+    ok, err = pcall(function() require("kinda/goodreads").install() end)
+    if not ok then logger.warn("Kinda: goodreads not installed:", err) end
     ok, err = pcall(function() require("kinda/navbar").install() end)
     if not ok then logger.warn("Kinda: navbar not installed:", err) end
 end
@@ -74,6 +78,14 @@ function Kinda:init()
     if self.ui and not self.ui.document and Settings.get("home") then
         UIManager:nextTick(function() require("kinda/home").show() end)
     end
+    -- Goodreads Want to Read: quietly once a day, when Wi-Fi is already on
+    if self.ui and not self.ui.document then
+        pcall(function() require("kinda/goodreads/want").maybe_sync() end)
+    end
+end
+
+function Kinda:onNetworkConnected()
+    pcall(function() require("kinda/goodreads/want").maybe_sync() end)
 end
 
 function Kinda:addToMainMenu(menu_items)
@@ -101,6 +113,7 @@ function Kinda:addToMainMenu(menu_items)
             toggle("library_flat", _("Library shows all books (no folders)")),
             toggle("library_covers_fill", _("Library covers all the same size")),
             toggle("same_layout", _("Same layout for every book (unless you change one)")),
+            toggle("before_you_go", _("'Before you go' at the end of a book (rate, review, read next)")),
             toggle("settings_page", _("Kindle-style Settings page")),
             toggle("control_centre", _("Control centre (swipe down from the top)")),
             toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),
@@ -121,6 +134,10 @@ function Kinda:addToMainMenu(menu_items)
                     end
                     return t
                 end)(),
+            },
+            {
+                text = _("Goodreads…"),
+                callback = function() require("kinda/goodreads").show() end,
             },
             {
                 text = _("Preview lock screen"),

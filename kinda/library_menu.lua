@@ -27,8 +27,12 @@ local function items(fm)
         { text = _("Store"), run = function() require("kinda/store/ui").show() end,
           show = require("kinda/settings").get("store") and true or false },
         { text = _("Settings"), run = function() require("kinda/settings_page").show() end },
-        { text = _("Collections"), run = function() fm.collections:onShowCollList() end, show = fm.collections ~= nil },
-        { text = _("Reading history"), run = function() fm.history:onShowHist() end, show = fm.history ~= nil },
+        { text = _("Collections"), run = function()
+            if not require("kinda/collections").show_list() then fm.collections:onShowCollList() end
+        end, show = fm.collections ~= nil },
+        { text = _("Reading history"), run = function()
+            if not require("kinda/history").show() then fm.history:onShowHist() end
+        end, show = fm.history ~= nil },
         { text = _("Select books"), run = function() fm:onToggleSelectMode() end },
         { text = _("New folder"), run = function() fm:createFolder() end },
         { text = _("Paste"), run = function() fm:pasteFileFromClipboard() end, show = fm.clipboard ~= nil },
@@ -36,7 +40,9 @@ local function items(fm)
             local home = G_reader_settings:readSetting("home_dir")
             if home and fc then fc:changeToPath(home) end
         end },
-        { text = _("Folder shortcuts"), run = function() fm.folder_shortcuts:onShowFolderShortcutsDialog() end,
+        { text = _("Folder shortcuts"), run = function()
+            if not require("kinda/shortcuts").show() then fm.folder_shortcuts:onShowFolderShortcutsDialog() end
+        end,
           show = fm.folder_shortcuts ~= nil },
         { text = _("Plugin store"), run = function() require("kinda/appstore").open() end,
           show = require("kinda/appstore").available() },
