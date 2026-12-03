@@ -118,6 +118,7 @@ function Kinda:addToMainMenu(menu_items)
             toggle("before_you_go", _("'Before you go' at the end of a book (rate, review, read next)")),
             toggle("settings_page", _("Kindle-style Settings page")),
             toggle("control_centre", _("Control centre (swipe down from the top)")),
+            toggle("control_centre_brightness", _("Control centre: brightness slider"), true),
             toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),
             {
                 text_func = function()

@@ -8,6 +8,7 @@ M.DEFAULTS = {
     navbar          = true, -- Home | cover | Library bar (v0.3)
     toolbar         = true, -- Kindle-like reading toolbar (v0.4)
     control_centre  = true, -- swipe down from the top: Wi-Fi, dark mode, rotate, refresh
+    control_centre_brightness = true, -- brightness slider inside Control Centre
     lock_screen     = true, -- clock, date and quote over the sleep screen (Kobo/Kindle)
     settings_page   = true, -- Kindle-like Settings list instead of KOReader's menu
     book_menu       = true, -- Kindle-style menu when holding a book

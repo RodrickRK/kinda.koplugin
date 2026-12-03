@@ -1,8 +1,8 @@
 -- Kinda control centre: swipe down from the top edge (in a book, on Home or in the
--- Library) for device controls, like a Kindle. No light sliders: built for e-ink
--- devices with or without a frontlight, it only shows what KOReader can do.
+-- Library) for device controls, like a Kindle.
 --   clock · battery
 --   ( Wi-Fi ) ( Dark mode ) ( Rotate ) ( Refresh ) ( Sync* ) ( Settings )
+--   [ − ]  [ =======o--------- ]  [ + ]  40%   (when frontlight is available & enabled)
 -- * Sync only when KOReader's Progress sync is set up and a book is open.
 local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
@@ -39,6 +39,30 @@ local function sync_ready()
     local ui = active_ui()
     local ks = ui and ui.document and ui.kosync
     return ks and ks.settings and ks.settings.userkey and true or false
+end
+
+local function brightness_enabled()
+    if not require("kinda/settings").get("control_centre_brightness") then return false end
+    local ok, has = pcall(function() return Device:hasFrontlight() end)
+    return ok and has and Device:getPowerDevice() ~= nil
+end
+
+local function powerd_state()
+    local pd = Device:getPowerDevice()
+    local fmin = pd and tonumber(pd.fl_min) or 0
+    local fmax = pd and tonumber(pd.fl_max) or 100
+    if fmax <= fmin then fmax = fmin + 100 end
+    local cur = (pd and pd.frontlightIntensity and pd:frontlightIntensity()) or fmin
+    cur = math.max(fmin, math.min(fmax, math.floor(cur + 0.5)))
+    return pd, fmin, fmax, cur
+end
+
+local function set_brightness(val)
+    local pd, fmin, fmax = powerd_state()
+    if not (pd and pd.setIntensity) then return false end
+    val = math.max(fmin, math.min(fmax, math.floor(val + 0.5)))
+    pcall(function() pd:setIntensity(val) end)
+    return true
 end
 
 -- Each button: label, icon, state() (toggles only), run(), keep_open
@@ -83,11 +107,32 @@ function Panel:init()
     self.circle = math.min(S(58), self.slot_w - S(14))
     self.label_h = S(44)
     self.row_y = self.status_h + S(18)
-    self.panel_h = self.row_y + self.circle + S(6) + self.label_h + S(26)
+    self.has_brightness = brightness_enabled()
+    local content_bottom = self.row_y + self.circle + S(6) + self.label_h
+    if self.has_brightness then
+        self.bright_y = content_bottom + S(12)
+        self.bright_h = S(42)
+        local btn_w = S(36)
+        local val_w = S(48)
+        self.minus_rect = Geom:new{ x = self.pad, y = self.bright_y, w = btn_w, h = self.bright_h }
+        self.plus_rect = Geom:new{ x = sw - self.pad - val_w - btn_w, y = self.bright_y, w = btn_w, h = self.bright_h }
+        self.track_x = self.pad + btn_w + S(12)
+        self.track_w = math.max(S(60), self.plus_rect.x - S(12) - self.track_x)
+        self.slider_rect = Geom:new{ x = self.track_x - S(8), y = self.bright_y, w = self.track_w + S(16), h = self.bright_h }
+        self.val_x = sw - self.pad - val_w
+        self.val_w = val_w
+        content_bottom = self.bright_y + self.bright_h
+    end
+    self.panel_h = content_bottom + S(26)
     self.ges_events = {
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
         Swipe = { GestureRange:new{ ges = "swipe", range = self.dimen } },
     }
+    if self.has_brightness then
+        local br = Geom:new{ x = 0, y = self.bright_y - S(6), w = sw, h = self.bright_h + S(12) }
+        self.ges_events.Pan = { GestureRange:new{ ges = "pan", range = br } }
+        self.ges_events.PanRelease = { GestureRange:new{ ges = "pan_release", range = br } }
+    end
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
 end
 
@@ -135,6 +180,47 @@ function Panel:paintTo(bb, x, y)
             st:free()
         end
     end
+    -- brightness slider
+    if self.has_brightness then
+        local __, fmin, fmax, cur = powerd_state()
+        local ratio = math.max(0, math.min(1, (cur - fmin) / (fmax - fmin)))
+        local by = y + self.bright_y
+        local bh = self.bright_h
+        local mid_y = by + math.floor(bh / 2)
+        local r = S(17)
+        -- minus / plus buttons
+        local mf = Font:getFace("cfont", F(18))
+        local function paint_step(rect, sym)
+            local bx = x + rect.x + math.floor((rect.w - 2 * r) / 2)
+            local btop = mid_y - r
+            bb:paintBorder(bx, btop, 2 * r, 2 * r, S(2), Blitbuffer.COLOR_BLACK, r)
+            local st = TextWidget:new{ text = sym, face = mf, bold = true }
+            st:paintTo(bb, bx + r - math.floor(st:getSize().w / 2), mid_y - math.floor(st:getSize().h / 2))
+            st:free()
+        end
+        paint_step(self.minus_rect, "−")
+        paint_step(self.plus_rect, "+")
+        -- track and thumb
+        local th = S(8)
+        local tr = S(4)
+        local tx = x + self.track_x
+        bb:paintRoundedRect(tx, mid_y - math.floor(th / 2), self.track_w, th, Blitbuffer.COLOR_LIGHT_GRAY, tr)
+        bb:paintBorder(tx, mid_y - math.floor(th / 2), self.track_w, th, 1, Blitbuffer.COLOR_DARK_GRAY, tr)
+        local fill_w = math.floor(self.track_w * ratio + 0.5)
+        if fill_w > 0 then
+            bb:paintRoundedRect(tx, mid_y - math.floor(th / 2), fill_w, th, Blitbuffer.COLOR_BLACK, tr)
+        end
+        local kr = S(10)
+        local kx = math.max(tx, math.min(tx + self.track_w - 2 * kr, tx + fill_w - kr))
+        bb:paintRoundedRect(kx, mid_y - kr, 2 * kr, 2 * kr, Blitbuffer.COLOR_WHITE, kr)
+        bb:paintBorder(kx, mid_y - kr, 2 * kr, 2 * kr, S(2), Blitbuffer.COLOR_BLACK, kr)
+        -- percentage label
+        local pct = math.floor(ratio * 100 + 0.5)
+        local vf = Font:getFace("cfont", F(14))
+        local vt = TextWidget:new{ text = pct .. "%", face = vf, bold = true }
+        vt:paintTo(bb, x + sw - self.pad - vt:getSize().w, mid_y - math.floor(vt:getSize().h / 2))
+        vt:free()
+    end
     -- bottom edge and handle
     bb:paintRect(x, y + self.panel_h - S(3), sw, S(3), Blitbuffer.COLOR_BLACK)
     local hw = S(56)
@@ -148,8 +234,35 @@ function Panel:button_at(pos)
     return self.buttons[i]
 end
 
+local function inside_rect(r, pos)
+    return r and pos.x >= r.x and pos.x < r.x + r.w and pos.y >= r.y and pos.y < r.y + r.h
+end
+
+function Panel:apply_slider_x(px, refresh_mode)
+    local __, fmin, fmax = powerd_state()
+    local ratio = math.max(0, math.min(1, (px - self.track_x) / self.track_w))
+    set_brightness(fmin + ratio * (fmax - fmin))
+    UIManager:setDirty(self, refresh_mode or "ui")
+end
+
 function Panel:onTap(_, ges)
     if ges.pos.y > self.panel_h then self:close(); return true end
+    if self.has_brightness then
+        local __, fmin, fmax, cur = powerd_state()
+        local step = math.max(1, math.floor((fmax - fmin) / 10 + 0.5))
+        if inside_rect(self.minus_rect, ges.pos) then
+            set_brightness(cur - step)
+            UIManager:setDirty(self, "ui")
+            return true
+        elseif inside_rect(self.plus_rect, ges.pos) then
+            set_brightness(cur + step)
+            UIManager:setDirty(self, "ui")
+            return true
+        elseif inside_rect(self.slider_rect, ges.pos) then
+            self:apply_slider_x(ges.pos.x, "ui")
+            return true
+        end
+    end
     local b = self:button_at(ges.pos)
     if not b then return true end
     if b.keep_open then
@@ -163,6 +276,18 @@ function Panel:onTap(_, ges)
             if not ok then logger.warn("Kinda: control centre:", err) end
         end)
     end
+    return true
+end
+
+function Panel:onPan(_, ges)
+    if self.has_brightness and ges and ges.pos then
+        self:apply_slider_x(ges.pos.x, "fast")
+    end
+    return true
+end
+
+function Panel:onPanRelease()
+    if self.has_brightness then UIManager:setDirty(self, "ui") end
     return true
 end
 

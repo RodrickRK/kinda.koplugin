@@ -256,12 +256,12 @@ end
 -- answer within a second or two, so a short timeout makes a dead mirror fail
 -- fast. Search pages are slow on libgen's side (measured 4-15 s, sometimes
 -- more) and get longer, as does the book file itself, which can be large.
-local PAGE_TIMEOUT = 8
-local SEARCH_TIMEOUT = 20
+local PAGE_TIMEOUT = 6
+local SEARCH_TIMEOUT = 8
 local FILE_DOWNLOAD_TIMEOUT = 20
 
 local BROWSER_HEADERS = {
-    ["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15",
+    ["User-Agent"] = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
     ["Accept"] = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     -- No Accept-Encoding here: wget, LuaSocket and KOReader's Api don't
     -- decompress responses, so advertising br/zstd gets them bytes they
@@ -430,7 +430,7 @@ local function fetch_with_external_command(url, timeout)
         return "no_external_command", nil, "unavailable"
     end
 
-    return "no_external_command", nil, reason or "unreachable"
+    return "external_failed", nil, reason or "unreachable"
 end
 
 -- Try KOReader's API with multiple header configurations
@@ -526,6 +526,11 @@ check_url = function(url, timeout)
         return "success", ext_data
     end
     reason = best_reason(reason, ext_reason)
+    -- If curl/wget is present on device and hit a connection/timeout failure,
+    -- retrying the same unreachable host in LuaSocket and 3x Api wastes ~60s/mirror.
+    if ext_status == "external_failed" and ext_reason == "unreachable" then
+        return "network_error", nil, reason
+    end
 
     print('=== External command not available, trying alternative methods')
 
@@ -817,12 +822,12 @@ end
 -- Library Genesis mirrors, used both to search (libgen_search) and to
 -- download (download_book, via each mirror's ads.php page).
 local LIBGEN_MIRRORS = {
-    "libgen.gl",
     "libgen.li",
-    "libgen.la",
-    "libgen.me",
-    "libgen.bz",
     "libgen.vg",
+    "libgen.bz",
+    "libgen.gl",
+    "libgen.me",
+    "libgen.la",
     "libgen.st",
     "libgen.is",
 }
@@ -1015,9 +1020,9 @@ local function sort_by_relevance(books, query)
     end
 end
 
-local LIBGEN_PAGE_SIZE = 100
+local LIBGEN_PAGE_SIZE = 50
 -- when paging through filtered results, stop once this many matches are in
-local LIBGEN_ENOUGH_MATCHES = 100
+local LIBGEN_ENOUGH_MATCHES = 50
 
 -- Fetch and parse one page of libgen results. Returns the parsed books and
 -- the page's raw row count, or nil plus a failure reason.

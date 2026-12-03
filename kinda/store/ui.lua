@@ -61,12 +61,15 @@ local function busy(msg, fn)
     UIManager:show(m)
     UIManager:forceRePaint()
     UIManager:scheduleIn(0.1, function()
-        local ok, err = pcall(fn)
-        UIManager:close(m)
-        if not ok then
-            logger.warn("Kinda store:", err)
-            UIManager:show(InfoMessage:new{ text = _("Something went wrong in the Store."), timeout = 3 })
-        end
+        local Trapper = require("ui/trapper")
+        Trapper:wrap(function()
+            local ok, err = pcall(fn)
+            UIManager:close(m)
+            if not ok then
+                logger.warn("Kinda store:", err)
+                UIManager:show(InfoMessage:new{ text = _("Something went wrong in the Store."), timeout = 3 })
+            end
+        end)
     end)
 end
 

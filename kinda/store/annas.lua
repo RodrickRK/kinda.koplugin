@@ -133,8 +133,36 @@ local function copy_page(page)
     return p
 end
 
+local function run_in_bg(fn)
+    local Trapper = require("ui/trapper")
+    if not Trapper:isWrapped() then
+        return pcall(fn)
+    end
+    local yielded = false
+    require("ui/uimanager"):nextTick(function() yielded = true end)
+    local completed, env = Trapper:dismissableRunInSubprocess(function()
+        local ok, res = pcall(fn)
+        return { ok = ok, res = res }
+    end, false)
+    if not completed then
+        if yielded then
+            return false, false
+        end
+        return pcall(fn)
+    end
+    if type(env) == "table" then
+        return env.ok, env.res
+    end
+    return false
+end
+
 local function run_search(scrape, query, title)
-    local ok, res = pcall(scrape, query or "")
+    local q = (type(query) == "string" and query:match("^%s*(.-)%s*$")) or ""
+    if q == "" then q = "literature" end
+    local ok, res = run_in_bg(function() return scrape(q) end)
+    if res == false then
+        return nil, false
+    end
     if not ok then
         return nil, _("Couldn't reach Anna's Archive.")
     end
@@ -170,7 +198,7 @@ function M.source()
             return {
                 title = _("Anna's Archive"),
                 items = {
-                    { title = _("Browse LibGen"), ref = "q:" },
+                    { title = _("Browse LibGen"), ref = "q:literature" },
                     { title = _("Fiction"), ref = "q:fiction" },
                     { title = _("Science"), ref = "q:science" },
                     { title = _("History"), ref = "q:history" },
@@ -228,7 +256,10 @@ function M.source()
         if not b.author or b.author == "Could not retrieve author." then
             b.author = book.author or "Unknown"
         end
-        local ok, res = pcall(dl_fn, b, dir)
+        local ok, res = run_in_bg(function() return dl_fn(b, dir) end)
+        if res == false then
+            return nil, false
+        end
         if not ok then
             return nil, _("Download failed.")
         end
