@@ -64,20 +64,26 @@ function List:init()
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
 end
 
-function List:info(file)
-    self.infos[file] = self.infos[file] or Data.info(file)
-    return self.infos[file]
+function List:info(file, want_cover)
+    local inf = self.infos[file]
+    if not inf then
+        inf = Data.info(file, want_cover == true)
+        self.infos[file] = inf
+    end
+    return inf
 end
 
 function List:cover(bb, file, x, y, w, h)
-    local inf = self:info(file)
-    if inf.cover then
-        local sbb = self.scaled[file]
+    local sbb = self.scaled[file]
+    local inf = self:info(file, not sbb)
+    if sbb or inf.cover then
         if not sbb then
             local cw, ch = inf.cover:getWidth(), inf.cover:getHeight()
             local s = math.max(w / cw, h / ch)
             sbb = inf.cover:scale(math.max(w, math.ceil(cw * s)), math.max(h, math.ceil(ch * s)))
             self.scaled[file] = sbb
+            if inf.cover.free then pcall(inf.cover.free, inf.cover) end
+            inf.cover = nil
         end
         bb:blitFrom(sbb, x, y, math.floor((sbb:getWidth() - w) / 2), math.floor((sbb:getHeight() - h) / 2), w, h)
     else
@@ -113,7 +119,7 @@ function List:paintTo(bb, x, y)
         if not file then break end
         local ry = y + self.header_h + (i - 1) * self.row_h
         self:cover(bb, file, x + self.pad, ry + S(8), cw, ch)
-        local inf = self:info(file)
+        local inf = self:info(file, false)
         local pct, status = Data.book_state(file)
         local label = status == "complete" and _("Read")
             or (pct and pct > 0 and (math.floor(pct * 100 + 0.5) .. "%")) or nil
@@ -225,7 +231,13 @@ function List:close() UIManager:close(self, "ui") end
 
 function List:onCloseWidget()
     for __, sbb in pairs(self.scaled) do sbb:free() end
-    self.scaled = {}
+    for __, inf in pairs(self.infos) do
+        if type(inf) == "table" and inf.cover and inf.cover.free then
+            pcall(inf.cover.free, inf.cover)
+            inf.cover = nil
+        end
+    end
+    self.scaled, self.infos = {}, {}
 end
 
 --- Show a list of books. opts: title, files, empty, on_open(file), on_hold(file, list).

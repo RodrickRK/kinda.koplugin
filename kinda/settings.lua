@@ -10,6 +10,7 @@ M.DEFAULTS = {
     control_centre  = true, -- swipe down from the top: Wi-Fi, dark mode, rotate, refresh
     control_centre_brightness = true, -- brightness slider inside Control Centre
     lock_screen     = true, -- clock, date and quote over the sleep screen (Kobo/Kindle)
+    lock_screen_clock = true, -- show clock (time at sleep) on the lock screen overlay
     settings_page   = true, -- Kindle-like Settings list instead of KOReader's menu
     book_menu       = true, -- Kindle-style menu when holding a book
     before_you_go   = true, -- rating screen at the end of a book (instead of KOReader's pop-up)
@@ -19,6 +20,7 @@ M.DEFAULTS = {
     store           = true, -- Store (OPDS catalogues + plugin sources), cart beside the search box
     store_zlibrary  = true, -- bundled Z-Library Store source
     store_annas     = true, -- bundled Anna's Archive Store source
+    auto_update_check = true, -- quietly check GitHub releases on Wi-Fi and prompt once per new version
     ui_size         = "large", -- standard | large | xlarge (kinda/ui.lua)
 }
 

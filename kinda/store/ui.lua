@@ -114,13 +114,34 @@ local function read_now(file)
 end
 
 -- ---------------------------------------------------------------- cover cache
--- Covers are saved under koreader/cache/kinda-store, so each one downloads once.
+-- Covers are saved under koreader/cache/.kinda-store (with .nomedia so Android
+-- MediaStore doesn't add them to the system Gallery).
 local CACHE_MAX = 600
 local cache_dir
+local function ensure_nomedia(dir)
+    local marker = dir .. "/.nomedia"
+    if lfs.attributes(marker, "mode") ~= "file" then
+        local f = io.open(marker, "wb")
+        if f then f:close() end
+    end
+end
+
 local function cover_cache_dir()
     if not cache_dir then
-        cache_dir = require("datastorage"):getDataDir() .. "/cache/kinda-store"
+        local base = require("datastorage"):getDataDir() .. "/cache"
+        local legacy = base .. "/kinda-store"
+        cache_dir = base .. "/.kinda-store"
+        if lfs.attributes(legacy, "mode") == "directory" then
+            if lfs.attributes(cache_dir, "mode") == nil then
+                if not os.rename(legacy, cache_dir) then
+                    pcall(require("ffi/util").purgeDir, legacy)
+                end
+            else
+                pcall(require("ffi/util").purgeDir, legacy)
+            end
+        end
         require("util").makePath(cache_dir)
+        ensure_nomedia(cache_dir)
     end
     return cache_dir
 end
@@ -149,7 +170,7 @@ local function prune_cover_cache()
     local dir = cover_cache_dir()
     local files = {}
     for name in lfs.dir(dir) do
-        if name ~= "." and name ~= ".." then
+        if name ~= "." and name ~= ".." and name ~= ".nomedia" then
             local path = dir .. "/" .. name
             files[#files + 1] = { path = path, t = lfs.attributes(path, "modification") or 0 }
         end

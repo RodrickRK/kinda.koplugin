@@ -96,11 +96,13 @@ function M.reading_list()
     return out
 end
 
---- Title, authors and cover blitbuffer (not a copy; don't free it) for a book.
-function M.info(file)
+--- Title, authors and optional cover blitbuffer for a book.
+--- When want_cover is true (default), caller owns the returned cover Blitbuffer and should free it.
+function M.info(file, want_cover)
+    if want_cover == nil then want_cover = true end
     local title, authors, cover
     local ok, BIM = pcall(require, "bookinfomanager")
-    local bi = ok and BIM and BIM.getBookInfo and BIM:getBookInfo(file, true) or nil
+    local bi = ok and BIM and BIM.getBookInfo and BIM:getBookInfo(file, want_cover) or nil
     if bi and not bi.ignore_meta then
         title, authors = bi.title, bi.authors
     end
@@ -111,7 +113,11 @@ function M.info(file)
         if t then title, authors = t, authors or a end
     end
     if authors then authors = authors:match("^([^\n]+)") end
-    if bi and bi.has_cover and bi.cover_bb and not bi.ignore_cover then cover = bi.cover_bb end
+    if want_cover and bi and bi.has_cover and bi.cover_bb and not bi.ignore_cover then
+        cover = bi.cover_bb
+    elseif bi and bi.cover_bb and bi.cover_bb.free then
+        pcall(bi.cover_bb.free, bi.cover_bb)
+    end
     return { file = file, title = title, authors = authors, cover = cover }
 end
 

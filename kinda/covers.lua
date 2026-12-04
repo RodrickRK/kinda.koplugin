@@ -34,9 +34,15 @@ end
 
 local function fill(item)
     if not (item._has_cover_image and item.filepath) then return end
-    local BookInfoManager = require("bookinfomanager")
-    local bookinfo = BookInfoManager:getBookInfo(item.filepath, true)
-    if not (bookinfo and bookinfo.cover_bb and bookinfo.has_cover and not bookinfo.ignore_cover) then return end
+    local old = item._underline_container and item._underline_container[1]
+    local old_fc = old and old[1]
+    local old_img = old_fc and old_fc[1]
+    local bb = old_img and old_img._bb
+    if not bb then return end
+
+    local cw, ch = bb:getWidth(), bb:getHeight()
+    if cw < 1 or ch < 1 then return end
+
     local Blitbuffer = require("ffi/blitbuffer")
     local CenterContainer = require("ui/widget/container/centercontainer")
     local FrameContainer = require("ui/widget/container/framecontainer")
@@ -47,16 +53,24 @@ local function fill(item)
     local border = Size.border.thin
     local dimen = Geom:new{ w = item.width, h = item.height }
     local tw, th = tile_size(item.width - 2 * border, item.height - 2 * border)
-    local cw, ch = bookinfo.cover_bb:getWidth(), bookinfo.cover_bb:getHeight()
-    if cw < 1 or ch < 1 then return end
+    if tw < 1 or th < 1 then return end
+
+    -- Reuse MosaicMenuItem's already-decoded Blitbuffer instead of reading SQLite a second time.
+    local disposable = old_img._bb_disposable ~= false
+    old_img._bb = nil
+    old_img._bb_disposable = false
+    item._underline_container[1] = nil
+    old:free()
+
     local scale = math.max(tw / cw, th / ch) -- fill the tile; the overflow is cropped
     local image = ImageWidget:new{
-        image = bookinfo.cover_bb,
+        image = bb,
+        image_disposable = disposable,
         scale_factor = scale,
         width = tw, height = th, -- crop to the tile, centred
     }
     image:_render()
-    local widget = CenterContainer:new{
+    item._underline_container[1] = CenterContainer:new{
         dimen = dimen,
         FrameContainer:new{
             width = tw + 2 * border, height = th + 2 * border,
@@ -66,9 +80,6 @@ local function fill(item)
             image,
         },
     }
-    local old = item._underline_container[1]
-    item._underline_container[1] = widget
-    if old then old:free() end
 end
 
 local installed = false

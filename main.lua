@@ -78,14 +78,16 @@ function Kinda:init()
     if self.ui and not self.ui.document and Settings.get("home") then
         UIManager:nextTick(function() require("kinda/home").show() end)
     end
-    -- Goodreads Want to Read: quietly once a day, when Wi-Fi is already on
+    -- Goodreads Want to Read & automatic update check: quietly once a day on Wi-Fi
     if self.ui and not self.ui.document then
         pcall(function() require("kinda/goodreads/want").maybe_sync() end)
+        pcall(function() require("kinda/updater").maybe_check() end)
     end
 end
 
 function Kinda:onNetworkConnected()
     pcall(function() require("kinda/goodreads/want").maybe_sync() end)
+    pcall(function() require("kinda/updater").maybe_check() end)
 end
 
 function Kinda:addToMainMenu(menu_items)
@@ -120,6 +122,7 @@ function Kinda:addToMainMenu(menu_items)
             toggle("control_centre", _("Control centre (swipe down from the top)")),
             toggle("control_centre_brightness", _("Control centre: brightness slider"), true),
             toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),
+            toggle("lock_screen_clock", _("Lock screen: show clock (time at sleep)"), true),
             {
                 text_func = function()
                     local names = { standard = _("Standard"), large = _("Large"), xlarge = _("Extra large") }
@@ -153,6 +156,7 @@ function Kinda:addToMainMenu(menu_items)
                 text = _("Preview lock screen"),
                 callback = function() require("kinda/lock_screen").preview() end,
             },
+            toggle("auto_update_check", _("Check for updates automatically on Wi-Fi"), true),
             {
                 text_func = function()
                     return T(_("Check for updates (version %1)"), require("kinda/updater").current_version())

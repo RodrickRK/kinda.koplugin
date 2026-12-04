@@ -85,22 +85,29 @@ function M.paint_overlay(bb, x, y, w, h)
     local fg = light and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_WHITE
     local outline = light and Blitbuffer.COLOR_WHITE or Blitbuffer.COLOR_BLACK
 
-    local clock = os.date(G_reader_settings:isTrue("twelve_hour_clock") and "%I:%M" or "%H:%M"):gsub("^0", "")
-    local cf = Font:getFace("cfont", 64)
-    local probe = TextWidget:new{ text = clock, face = cf, bold = true }
-    local cw, ch = probe:getSize().w, probe:getSize().h
-    probe:free()
-    local cy = y + math.floor(h * 0.2)
-    outlined(bb, function(c) return TextWidget:new{ text = clock, face = cf, bold = true, fgcolor = c } end,
-        x + math.floor((w - cw) / 2), cy, fg, outline)
+    local show_clock = require("kinda/settings").get("lock_screen_clock")
+    local date_y
+    if show_clock then
+        local clock = os.date(G_reader_settings:isTrue("twelve_hour_clock") and "%I:%M" or "%H:%M"):gsub("^0", "")
+        local cf = Font:getFace("cfont", 64)
+        local probe = TextWidget:new{ text = clock, face = cf, bold = true }
+        local cw, ch = probe:getSize().w, probe:getSize().h
+        probe:free()
+        local cy = y + math.floor(h * 0.2)
+        outlined(bb, function(c) return TextWidget:new{ text = clock, face = cf, bold = true, fgcolor = c } end,
+            x + math.floor((w - cw) / 2), cy, fg, outline)
+        date_y = cy + ch + S(6)
+    else
+        date_y = y + math.floor(h * 0.24)
+    end
 
     local date = os.date("%A, %d %B"):gsub(" 0", " ")
-    local df = Font:getFace("cfont", 20)
-    probe = TextWidget:new{ text = date, face = df }
+    local df = Font:getFace("cfont", show_clock and 20 or 24)
+    local probe = TextWidget:new{ text = date, face = df, bold = not show_clock }
     local dw = probe:getSize().w
     probe:free()
-    outlined(bb, function(c) return TextWidget:new{ text = date, face = df, fgcolor = c } end,
-        x + math.floor((w - dw) / 2), cy + ch + S(6), fg, outline)
+    outlined(bb, function(c) return TextWidget:new{ text = date, face = df, bold = not show_clock, fgcolor = c } end,
+        x + math.floor((w - dw) / 2), date_y, fg, outline)
 
     local q = quote_of_the_day()
     local qw = math.floor(w * 0.8)
@@ -149,9 +156,12 @@ function Preview:paintTo(bb, x, y)
     local file = Data.current_book()
     local cover = file and Data.info(file).cover
     if cover then
-        local cw, ch = cover:getWidth(), cover:getHeight()
-        local s = math.max(self.dimen.w / cw, self.dimen.h / ch)
-        if not self.scaled then self.scaled = cover:scale(math.ceil(cw * s), math.ceil(ch * s)) end
+        if not self.scaled then
+            local cw, ch = cover:getWidth(), cover:getHeight()
+            local s = math.max(self.dimen.w / cw, self.dimen.h / ch)
+            self.scaled = cover:scale(math.ceil(cw * s), math.ceil(ch * s))
+        end
+        if cover.free then pcall(cover.free, cover) end
         local sb = self.scaled
         bb:blitFrom(sb, x, y, math.floor((sb:getWidth() - self.dimen.w) / 2),
             math.floor((sb:getHeight() - self.dimen.h) / 2), self.dimen.w, self.dimen.h)

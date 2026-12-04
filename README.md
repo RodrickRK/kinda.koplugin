@@ -37,7 +37,7 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - Tap the catalogue name (e.g. **Standard Ebooks ▾**) to switch catalogue, add one, or edit one (address, username, password). The list is the same one KOReader's OPDS browser uses.
   - A row of covers, sections to browse, and search where the catalogue allows it.
   - Long lists have **Filter ▾**: find in the list by title or author, sort by title or author, and the catalogue's own filters where it has them. Tap **Page 1 of N** to jump to a page.
-  - Covers are saved on the device and catalogue pages are kept for 6 hours, so the Store opens quickly after the first visit (covers in `koreader/cache/kinda-store`).
+  - Covers are saved on the device and catalogue pages are kept for 6 hours, so the Store opens quickly after the first visit (covers in `koreader/cache/.kinda-store` with `.nomedia` so Android Gallery doesn't index them).
   - A book page with cover, description and **Download** (EPUB first; **Other formats** for the rest). Books are saved to a **Store** folder in your Library. Then **Read now** or **Add to Up next**.
   - **Z-Library** is built in (`Most popular`, `Recommended`, `Favorites`, `Downloaded`, `Booklists`, search and download). Sign in directly via the Store switcher (**Z-Library account…**) or **Settings → Appearance → Z-Library account…** using Email & Password or Session Tokens (`userId`/`userKey`), set or auto-discover a mirror, and toggle it under **Settings → Appearance → Store: Z-Library**.
   - **Anna's Archive** is built in (Browse LibGen, search and download), and can be toggled under **Settings → Appearance → Store: Anna's Archive**.
@@ -57,7 +57,7 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
 - **Page browser.** Swipe up from the bottom of a page (or tap Pages in the toolbar) for a 3×3 grid of page thumbnails.
 - **Control centre.** Swipe down from the top edge, in a book, on Home or in the Library: Wi-Fi, Dark mode, Rotate, Refresh (clears ghosting), Sync (when Progress sync is set up) and Settings. On Android the Wi-Fi button opens Android's Wi-Fi settings, because KOReader can't switch Wi-Fi itself there.
 - **Settings.** A flat list instead of KOReader's tabbed menu: Wi-Fi and Sync, Appearance, Screen, Reading, Library, Search and Lookup, Tools, Device, and **All settings** (KOReader's original menu). Inner pages use switches, ✓ and ›. The search button finds any setting by name. Every entry is KOReader's own setting.
-- **Lock screen** (Kobo, Kindle, PocketBook): time, date and a short quote over KOReader's sleep screen, in black or white depending on the image behind. On Android the system draws the sleep screen, so it never appears there. **Preview lock screen** shows what it looks like on any device. *Only the preview has been tested; the real sleep screen has not been tried on a Kobo or Kindle yet.*
+- **Lock screen** (Kobo, Kindle, PocketBook): time, date and a short quote over KOReader's sleep screen, in black or white depending on the image behind. Because e-ink deep sleep halts the CPU, the clock reflects the time the device went to sleep; you can turn off just the clock (**Lock screen: show clock**) to show the date and quote only. On Android the system draws the sleep screen, so it never appears there. **Preview lock screen** shows what it looks like on any device. *Only the preview has been tested; the real sleep screen has not been tried on a Kobo or Kindle yet.*
 - **Page turns.** Tapping just above the status bar turns the page: forward on the right, back on the far left.
 
 Every part can be switched off under **Settings → Appearance** (KOReader restarts to apply). **Interface size** (Standard, Large, Extra large) makes the toolbar, Aa sheet, Settings, control centre and menus bigger or smaller.
@@ -76,7 +76,7 @@ Tested on KOReader 2026.07 (Android, F-Droid build) on a 6" black-and-white e-in
 
 ### Updating
 
-KOReader doesn't update plugins itself, so Kinda has its own check: **Settings → Appearance → Check for updates**. It looks at the latest release on GitHub and, if there's a newer one, downloads and installs it after asking you. Then restart KOReader (on Android, close and reopen it). It only connects when you tap it.
+KOReader doesn't update plugins itself, so Kinda has its own check: **Settings → Appearance → Check for updates**. It also checks quietly once a day when Wi-Fi is connected on Home/Library and prompts once per new release (**Check for updates automatically on Wi-Fi** can be turned off in Settings). It looks at the latest release on GitHub and, if there's a newer one, downloads and installs it after asking you. Then restart KOReader (on Android, close and reopen it).
 
 You can also update by hand: replace the `kinda.koplugin` folder with the new one and restart KOReader. Your Kinda settings and themes are kept either way, because they're stored in KOReader's settings, not in the plugin folder.
 

@@ -29,11 +29,22 @@ local function face(name, size)
 end
 
 -- ---------------------------------------------------------------- actions
+local function free_infos(infos)
+    if type(infos) ~= "table" then return end
+    for _, inf in pairs(infos) do
+        if type(inf) == "table" and inf.cover and inf.cover.free then
+            pcall(inf.cover.free, inf.cover)
+            inf.cover = nil
+        end
+    end
+end
+
 local function close_home()
     if current then
         local w = current
         current = nil
         UIManager:close(w)
+        collectgarbage("step", 200)
     end
 end
 M.close = close_home
@@ -137,9 +148,21 @@ function Home:init()
     self:layout()
 end
 
-function Home:info(file)
-    self.infos[file] = self.infos[file] or Data.info(file)
-    return self.infos[file]
+function Home:info(file, want_cover)
+    local existing = self.infos[file]
+    if existing then
+        if want_cover and not existing.cover and not existing._no_cover then
+            existing = nil
+        else
+            return existing
+        end
+    end
+    local inf = Data.info(file, want_cover == true)
+    if want_cover then
+        inf._no_cover = (inf.cover == nil)
+    end
+    self.infos[file] = inf
+    return inf
 end
 
 function Home:layout()
@@ -277,6 +300,8 @@ function Home:onBack() return true end -- Back on Home does nothing (like a Kind
 function Home:onCloseWidget()
     for _, bb in pairs(self.scaled) do if bb then bb:free() end end
     self.scaled = {}
+    free_infos(self.infos)
+    self.infos = {}
     if self.clock_task then UIManager:unschedule(self.clock_task) end
     if current == self then current = nil end
 end
@@ -292,16 +317,19 @@ end
 
 function Home:paint_cover(bb, x, y, c, badge)
     local r = c.rect
-    local inf = self:info(c.file)
+    local key = c.file .. "@" .. r.w .. "x" .. r.h
+    local sbb = self.scaled[key]
+    local inf = self:info(c.file, not sbb)
     x, y = x + r.x, y + r.y
-    if inf.cover then
-        local key = c.file .. "@" .. r.w .. "x" .. r.h
-        local sbb = self.scaled[key]
+    if sbb or inf.cover then
         if not sbb then
             local cw, ch = inf.cover:getWidth(), inf.cover:getHeight()
             local s = math.max(r.w / cw, r.h / ch) -- fill the tile, crop the overflow
             sbb = inf.cover:scale(math.max(r.w, math.ceil(cw * s)), math.max(r.h, math.ceil(ch * s)))
             self.scaled[key] = sbb
+            -- Free the full-resolution BookInfoManager cover immediately after scaling.
+            if inf.cover.free then pcall(inf.cover.free, inf.cover) end
+            inf.cover = nil
         end
         bb:blitFrom(sbb, x, y, math.floor((sbb:getWidth() - r.w) / 2),
             math.floor((sbb:getHeight() - r.h) / 2), r.w, r.h)
@@ -368,7 +396,7 @@ function Home:paintTo(bb, x, y)
     for _, c in ipairs(self.covers) do self:paint_cover(bb, ox, oy, c, true) end
     -- up next list
     for i, it in ipairs(self.list) do
-        local inf = self:info(it.file)
+        local inf = self:info(it.file, false)
         local ix, iy = ox + it.rect.x, oy + it.rect.y
         local tb = TextBoxWidget:new{ text = inf.title, face = self.f_title, width = it.rect.w }
         local line_h = (tb.getLineHeight and tb:getLineHeight()) or self.f_title.size * 1.3
@@ -426,6 +454,7 @@ function M.is_shown() return current ~= nil end
 function M.refresh()
     if not current then return end
     for _, bb in pairs(current.scaled) do if bb then bb:free() end end
+    free_infos(current.infos)
     current.scaled, current.infos = {}, {}
     current:layout()
     UIManager:setDirty(current, "ui")

@@ -43,6 +43,7 @@ local function go_library()
     local f = fm()
     local root = G_reader_settings:readSetting("home_dir")
     if f and f.file_chooser and root and f.file_chooser.path ~= root then
+        collectgarbage("step", 200)
         f.file_chooser:changeToPath(root)
     end
 end
@@ -56,6 +57,24 @@ local function open_current()
 end
 
 -- ---------------------------------------------------------------- layout
+-- scaled cover cache (one current book at a time)
+local cache = { key = nil, bb = nil }
+local function scaled_cover(file, src, w, h)
+    local key = tostring(file) .. "@" .. w .. "x" .. h
+    if cache.key ~= key then
+        if cache.bb then cache.bb:free(); cache.bb = nil end
+        if src then
+            local sw, sh = src:getWidth(), src:getHeight()
+            if sw > 0 and sh > 0 then
+                local s = math.max(w / sw, h / sh)
+                cache.bb = src:scale(math.max(w, math.ceil(sw * s)), math.max(h, math.ceil(sh * s)))
+                cache.key = key
+            end
+        end
+    end
+    return cache.bb
+end
+
 -- Returns a layout table for a bar of width w whose bottom-left corner is at
 -- (0, y + height). Rects are relative to the bar's top-left.
 local function layout(w)
@@ -66,19 +85,33 @@ local function layout(w)
     L.library = Geom:new{ x = w - third, y = 0, w = third, h = h }
     -- cover: taller than the bar, bottom aligned a little above the bar bottom
     local file = Data.current_book()
-    local info = file and Data.info(file)
-    L.file = file
-    L.cover_bb = info and info.cover
     local ch = math.floor(Screen:getHeight() * 0.09)
     local cw = math.floor(ch * 2 / 3)
-    if L.cover_bb then
-        local sw, sh = L.cover_bb:getWidth(), L.cover_bb:getHeight()
-        if sw > 0 and sh > 0 then cw = math.min(math.floor(ch * 0.8), math.max(math.floor(ch * 0.5), math.floor(ch * sw / sh))) end
+    local meta_only = cache.bb and cache.file == file and cache.ch == ch
+    local info = file and Data.info(file, not meta_only)
+    if meta_only and cache.cw then
+        cw = cache.cw
+    elseif info and info.cover then
+        local sw, sh = info.cover:getWidth(), info.cover:getHeight()
+        if sw > 0 and sh > 0 then
+            cw = math.min(math.floor(ch * 0.8), math.max(math.floor(ch * 0.5), math.floor(ch * sw / sh)))
+        end
     end
     local bottom = h - math.floor(Screen:getHeight() * 0.01)
+    L.file = file
     L.cover = Geom:new{ x = math.floor((w - cw) / 2), y = bottom - ch, w = cw, h = ch }
     L.title = info and info.title
     L.overflow = math.max(0, -L.cover.y)
+    if file then
+        if info and info.cover then
+            L.cover_bb = scaled_cover(file, info.cover, cw, ch)
+            cache.file, cache.ch, cache.cw = file, ch, cw
+            if info.cover.free then pcall(info.cover.free, info.cover) end
+            info.cover = nil
+        elseif meta_only then
+            L.cover_bb = cache.bb
+        end
+    end
     return L
 end
 
@@ -94,20 +127,6 @@ local function paint_tab(bb, x, y, rect, label, active, cx)
         local uw = math.floor(tw * 0.9)
         bb:paintRect(x + cx - math.floor(uw / 2), ty + th + S(1), uw, S(3), Blitbuffer.COLOR_BLACK)
     end
-end
-
--- scaled cover cache (one current book at a time)
-local cache = { key = nil, bb = nil }
-local function scaled_cover(src, w, h)
-    local key = tostring(src) .. w .. "x" .. h
-    if cache.key ~= key then
-        if cache.bb then cache.bb:free() end
-        local sw, sh = src:getWidth(), src:getHeight()
-        local s = math.max(w / sw, h / sh)
-        cache.bb = src:scale(math.max(w, math.ceil(sw * s)), math.max(h, math.ceil(sh * s)))
-        cache.key = key
-    end
-    return cache.bb
 end
 
 --- Paint the bar with its top-left at (x, y). active = "home" | "library".
@@ -127,8 +146,8 @@ function M.paint(bb, x, y, L, active)
     paint_tab(bb, x, y + lh, L.library, _("Library"), active == "library", math.floor(L.w * 0.77))
     if not L.file then return end
     local cx, cy = x + r.x, y + r.y
-    if L.cover_bb then
-        local sbb = scaled_cover(L.cover_bb, r.w, r.h)
+    local sbb = L.cover_bb or cache.bb
+    if sbb then
         bb:blitFrom(sbb, cx, cy, math.floor((sbb:getWidth() - r.w) / 2),
             math.floor((sbb:getHeight() - r.h) / 2), r.w, r.h)
     else

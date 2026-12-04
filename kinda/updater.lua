@@ -54,12 +54,12 @@ end
 
 -- GET a URL, following redirects by hand (GitHub sends downloads to another host).
 -- With sink_file, the body is written there; otherwise it's returned as a string.
-local function fetch_once(url, sink_file)
+local function fetch_once(url, sink_file, block_timeout, total_timeout)
     local http = require("socket.http")
     local ltn12 = require("ltn12")
     local socket = require("socket")
     local socketutil = require("socketutil")
-    socketutil:set_timeout(15, 120)
+    socketutil:set_timeout(block_timeout or 15, total_timeout or 120)
     local ok, code, headers, body
     for _ = 1, 5 do
         local parts = {}
@@ -191,22 +191,20 @@ local function download_and_install(release)
     end)
 end
 
-local function check_now()
-    local here = M.current_version()
-    local body, err = fetch(api_url())
+local function fetch_latest_release(quiet)
+    local body, err
+    if quiet then
+        body, err = fetch_once(api_url(), nil, 5, 8)
+    else
+        body, err = fetch(api_url())
+    end
     if not body then
-        if err == "HTTP 404" then
-            info(T(_("Kinda %1\nNo releases are published yet."), here))
-        else
-            info(T(_("Couldn't check for updates: %1"), err))
-        end
-        return
+        return nil, err
     end
     local JSON = require("json")
     local ok, data = pcall(JSON.decode, body)
     if not ok or type(data) ~= "table" or not data.tag_name then
-        info(_("Couldn't read the update information."))
-        return
+        return nil, "parse"
     end
     local remote = tostring(data.tag_name):gsub("^[vV]", "")
     local url
@@ -216,20 +214,87 @@ local function check_now()
             break
         end
     end
-    if not M.is_newer(remote, here) then
+    return { version = remote, url = url }
+end
+
+local function show_update_prompt(release, here)
+    local ConfirmBox = require("ui/widget/confirmbox")
+    UIManager:show(ConfirmBox:new{
+        text = T(_("Kinda %1 is available (you have %2).\nInstall it now?"), release.version, here),
+        ok_text = _("Install"),
+        ok_callback = function() download_and_install(release) end,
+    })
+end
+
+local function check_now()
+    local here = M.current_version()
+    local release, err = fetch_latest_release(false)
+    if not release then
+        if err == "HTTP 404" then
+            info(T(_("Kinda %1\nNo releases are published yet."), here))
+        elseif err == "parse" then
+            info(_("Couldn't read the update information."))
+        else
+            info(T(_("Couldn't check for updates: %1"), err or _("unknown error")))
+        end
+        return
+    end
+    if not M.is_newer(release.version, here) then
         info(T(_("Kinda %1 is up to date."), here), 3)
         return
     end
-    if not url then
-        info(T(_("Kinda %1 is out, but its release has no zip to install.\nDownload it from github.com/%2"), remote, M.REPO))
+    if not release.url then
+        info(T(_("Kinda %1 is out, but its release has no zip to install.\nDownload it from github.com/%2"), release.version, M.REPO))
         return
     end
-    local ConfirmBox = require("ui/widget/confirmbox")
-    UIManager:show(ConfirmBox:new{
-        text = T(_("Kinda %1 is available (you have %2).\nInstall it now?"), remote, here),
-        ok_text = _("Install"),
-        ok_callback = function() download_and_install({ version = remote, url = url }) end,
-    })
+    show_update_prompt(release, here)
+end
+
+local function online()
+    local ok, NetworkMgr = pcall(require, "ui/network/manager")
+    if not ok then return false end
+    if NetworkMgr.isOnline then return NetworkMgr:isOnline() end
+    return NetworkMgr.isConnected and NetworkMgr:isConnected()
+end
+
+local AUTO_CHECK_DAY = 20 * 3600
+local auto_scheduled = false
+
+local function auto_due()
+    local now = os.time()
+    local checked = G_reader_settings:readSetting("kinda_update_checked") or 0
+    local tried = G_reader_settings:readSetting("kinda_update_tried") or 0
+    return (now - checked) >= AUTO_CHECK_DAY and (now - tried) >= 3600
+end
+
+--- Quietly check once a day when Wi-Fi is already on (or connects), and prompt once per new version.
+function M.maybe_check()
+    if auto_scheduled or not require("kinda/settings").get("auto_update_check") or not auto_due() then
+        return
+    end
+    auto_scheduled = true
+    UIManager:scheduleIn(5, function()
+        auto_scheduled = false
+        local ReaderUI = require("apps/reader/readerui")
+        if ReaderUI.instance or not require("kinda/settings").get("auto_update_check")
+                or not online() or not auto_due() then
+            return
+        end
+        G_reader_settings:saveSetting("kinda_update_tried", os.time())
+        local ok, release = pcall(fetch_latest_release, true)
+        if not ok or not release then
+            logger.dbg("Kinda updater: quiet check skipped:", release)
+            return
+        end
+        G_reader_settings:saveSetting("kinda_update_checked", os.time())
+        local here = M.current_version()
+        if M.is_newer(release.version, here) and release.url
+                and G_reader_settings:readSetting("kinda_update_notified") ~= release.version then
+            G_reader_settings:saveSetting("kinda_update_notified", release.version)
+            G_reader_settings:flush()
+            show_update_prompt(release, here)
+        end
+    end)
 end
 
 --- Menu action: check GitHub for a newer release (asks to turn on Wi-Fi if needed).

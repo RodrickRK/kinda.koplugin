@@ -33,6 +33,9 @@ local function items(fm)
         { text = _("Reading history"), run = function()
             if not require("kinda/history").show() then fm.history:onShowHist() end
         end, show = fm.history ~= nil },
+        { text = _("Reading stats"), run = function()
+            require("kinda/reading_stats").show()
+        end },
         { text = _("Select books"), run = function() fm:onToggleSelectMode() end },
         { text = _("New folder"), run = function() fm:createFolder() end },
         { text = _("Paste"), run = function() fm:pasteFileFromClipboard() end, show = fm.clipboard ~= nil },
