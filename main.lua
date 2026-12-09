@@ -108,6 +108,7 @@ function Kinda:addToMainMenu(menu_items)
             toggle("reader_gestures", _("Reader gestures (centre tap menu)")),
             toggle("library_header", _("Library header (filter and sort)")),
             toggle("home", _("Home screen")),
+            toggle("home_back_exits", _("Home: Back button exits KOReader"), true),
             toggle("navbar", _("Bottom bar (Home, book cover, Library)")),
             toggle("toolbar", _("Reading toolbar (centre tap)")),
             toggle("store", _("Store (cart beside the search box)")),
