@@ -295,7 +295,15 @@ function Home:onSwipe(_, ges)
     return true
 end
 
-function Home:onBack() return true end -- Back on Home does nothing (like a Kindle)
+function Home:onBack()
+    -- Default: Back on Home does nothing (like a Kindle). With "Home: Back button exits KOReader"
+    -- on, it leaves KOReader instead, so devices whose Back button is also their way home
+    -- (e.g. Android e-readers with a launcher) aren't stuck on Home.
+    if require("kinda/settings").get("home_back_exits") then
+        require("ui/uimanager"):quit()
+    end
+    return true
+end
 
 function Home:onCloseWidget()
     for _, bb in pairs(self.scaled) do if bb then bb:free() end end
