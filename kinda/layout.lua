@@ -29,6 +29,8 @@ local KEYS = {
     { doc = "copt_sync_t_b_page_margins", name = "sync_t_b_page_margins" },
     { doc = "copt_font_base_weight", name = "font_base_weight" },
     { doc = "copt_render_dpi", name = "render_dpi" },             -- zoom: changes how big everything is
+    { doc = "copt_embedded_css", name = "embedded_css" },         -- publisher styles (0 = off)
+    { doc = "copt_embedded_fonts", name = "embedded_fonts" },     -- publisher fonts (0 = off)
 }
 
 M.suppress = false -- true while Kinda itself changes the layout
@@ -148,14 +150,59 @@ function M.reset(ui)
         if bm then c.b_page_margin = bm; ui:handleEvent(Event:new("SetPageBottomMargin", bm)) end
         local w = G_reader_settings:readSetting("copt_font_base_weight")
         if w then c.font_base_weight = w; ui:handleEvent(Event:new("SetFontBaseWeight", w)) end
+        local css = G_reader_settings:readSetting("copt_embedded_css")
+        if css ~= nil then ui:handleEvent(Event:new("ToggleEmbeddedStyleSheet", css == 1)) end
+        local fonts = G_reader_settings:readSetting("copt_embedded_fonts")
+        if fonts ~= nil then ui:handleEvent(Event:new("ToggleEmbeddedFonts", fonts == 1)) end
     end)
     M.suppress = false
     if not ok then logger.warn("Kinda layout reset:", err) end
     ui.doc_settings:delSetting(CUSTOM)
 end
 
+--- Kinda's reading defaults, like a Kindle: normal margins and line spacing,
+--- justified text, no hyphenation, and the book's own (publisher) fonts and
+--- styles off. They become KOReader's defaults once (the first start of this
+--- version). Margins and spacing are always set then; the others only where you
+--- hadn't chosen something yourself. Anything you change afterwards is kept.
+function M.apply_defaults()
+    if G_reader_settings:readSetting("kinda_reading_defaults_done") then return end
+    local function unset(key) return G_reader_settings:readSetting(key) == nil end
+    -- the layout itself starts at KOReader's "normal" (medium) margins and line
+    -- spacing, even if something was saved before; you can change it again in Aa
+    local m = G_defaults and G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_MEDIUM")
+    if type(m) == "table" then m = m[1] end
+    m = tonumber(m) or 10
+    G_reader_settings:saveSetting("copt_h_page_margins", { m, m })
+    local ls = G_defaults and tonumber(G_defaults:readSetting("DCREREADER_CONFIG_LINE_SPACE_PERCENT_MEDIUM")) or 100
+    G_reader_settings:saveSetting("copt_line_spacing", ls)
+    if unset("copt_embedded_css") then G_reader_settings:saveSetting("copt_embedded_css", 0) end
+    if unset("copt_embedded_fonts") then G_reader_settings:saveSetting("copt_embedded_fonts", 0) end
+    if unset("hyphenation") then G_reader_settings:makeFalse("hyphenation") end
+    -- justified text, unless you already picked an alignment
+    local tweaks = G_reader_settings:readSetting("style_tweaks")
+    if tweaks == nil then
+        local ok, CssTweaks = pcall(require, "ui/data/css_tweaks")
+        tweaks = {}
+        if ok and CssTweaks and CssTweaks.DEFAULT_GLOBAL_STYLE_TWEAKS then
+            for k, v in pairs(CssTweaks.DEFAULT_GLOBAL_STYLE_TWEAKS) do tweaks[k] = v end
+        end
+    end
+    local aligned = false
+    for __, id in ipairs({ "text_align_most_left", "text_align_all_left",
+                           "text_align_most_justify", "text_align_all_justify" }) do
+        if tweaks[id] ~= nil then aligned = true end
+    end
+    if not aligned then tweaks.text_align_most_justify = true end
+    G_reader_settings:saveSetting("style_tweaks", tweaks)
+    G_reader_settings:saveSetting("kinda_reading_defaults_done", true)
+    G_reader_settings:flush()
+end
+
 --- While a book is being opened, hand it the shared layout.
 function M.install()
+    local ok_d, err_d = pcall(M.apply_defaults)
+    if not ok_d then logger.warn("Kinda reading defaults:", err_d) end
     -- once: ignore publisher page margins (KOReader's own style tweak), so every
     -- book's text sits inside the same margins. It stays changeable in KOReader.
     if M.enabled() and not G_reader_settings:readSetting("kinda_margin_tweak_done") then

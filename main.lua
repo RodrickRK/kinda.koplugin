@@ -22,7 +22,16 @@ local installed = false
 local function install_once()
     if installed then return end
     installed = true
-    local ok, err = pcall(function() require("kinda/library_header").install() end)
+    -- fonts first: KOReader may build its font list as soon as a book opens
+    local ok, err = pcall(function()
+        local fonts = require("kinda/fonts")
+        fonts.install()
+        fonts.apply_default()
+    end)
+    if not ok then logger.warn("Kinda: fonts not installed:", err) end
+    ok, err = pcall(function() require("kinda/home_folder").install() end)
+    if not ok then logger.warn("Kinda: home folder guard not installed:", err) end
+    ok, err = pcall(function() require("kinda/library_header").install() end)
     if not ok then logger.warn("Kinda: library header not installed:", err) end
     ok, err = pcall(function() require("kinda/home").install() end)
     if not ok then logger.warn("Kinda: home not installed:", err) end
@@ -74,9 +83,24 @@ function Kinda:init()
             end)
         end
     end
+    -- First run: the Library as a Kindle-like cover grid (once)
+    if self.ui and not self.ui.document then
+        local ui = self.ui
+        UIManager:nextTick(function() -- after the cover browser plugin is set up
+            local ok2, err2 = pcall(function() require("kinda/home_folder").apply_library_defaults(ui) end)
+            if not ok2 then logger.warn("Kinda: library defaults:", err2) end
+        end)
+    end
     -- The file browser was just created (startup, or back from a book): show Home.
     if self.ui and not self.ui.document and Settings.get("home") then
         UIManager:nextTick(function() require("kinda/home").show() end)
+    end
+    -- First run without a home folder: ask where the books are (on top of Home)
+    if self.ui and not self.ui.document then
+        UIManager:scheduleIn(0.5, function()
+            local ok2, err2 = pcall(function() require("kinda/home_folder").maybe_ask() end)
+            if not ok2 then logger.warn("Kinda: home folder question:", err2) end
+        end)
     end
     -- Goodreads Want to Read & automatic update check: quietly once a day on Wi-Fi
     if self.ui and not self.ui.document then
@@ -105,6 +129,15 @@ function Kinda:addToMainMenu(menu_items)
         text = _("Kinda"),
         sorting_hint = "tools",
         sub_item_table = {
+            {
+                text_func = function()
+                    local h = require("kinda/home_folder").get()
+                    return T(_("Home folder: %1"), h or _("not set"))
+                end,
+                keep_menu_open = true,
+                callback = function() require("kinda/home_folder").choose(require("kinda/home_folder").get()) end,
+                separator = true,
+            },
             toggle("reader_gestures", _("Reader gestures (centre tap menu)")),
             toggle("library_header", _("Library header (filter and sort)")),
             toggle("home", _("Home screen")),
@@ -117,6 +150,7 @@ function Kinda:addToMainMenu(menu_items)
             toggle("library_flat", _("Library shows all books (no folders)")),
             toggle("library_covers_fill", _("Library covers all the same size")),
             toggle("same_layout", _("Same layout for every book (unless you change one)")),
+            toggle("kindle_font", _("Kindle-like reading font (Bookerly if you add it, else Literata)")),
             toggle("before_you_go", _("'Before you go' at the end of a book (rate, review, read next)")),
             toggle("settings_page", _("Kindle-style Settings page")),
             toggle("control_centre", _("Control centre (swipe down from the top)")),

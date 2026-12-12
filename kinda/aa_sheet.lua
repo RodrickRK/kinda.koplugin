@@ -130,8 +130,7 @@ local function font_faces()
     local c = cre()
     if not c then return {} end
     local faces = c.getFontFaces()
-    table.sort(faces)
-    return faces
+    return require("kinda/fonts").sort(faces) -- Bookerly and Literata first
 end
 
 local function font_file(face)
