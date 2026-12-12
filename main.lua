@@ -31,6 +31,8 @@ local function install_once()
     if not ok then logger.warn("Kinda: fonts not installed:", err) end
     ok, err = pcall(function() require("kinda/home_folder").install() end)
     if not ok then logger.warn("Kinda: home folder guard not installed:", err) end
+    ok, err = pcall(function() require("kinda/not_books").install() end)
+    if not ok then logger.warn("Kinda: not-books filter not installed:", err) end
     ok, err = pcall(function() require("kinda/library_header").install() end)
     if not ok then logger.warn("Kinda: library header not installed:", err) end
     ok, err = pcall(function() require("kinda/home").install() end)
@@ -149,6 +151,8 @@ function Kinda:addToMainMenu(menu_items)
             toggle("book_menu", _("Kindle-style menu when holding a book")),
             toggle("library_flat", _("Library shows all books (no folders)")),
             toggle("library_covers_fill", _("Library covers all the same size")),
+            toggle("hide_helper_files", _("Hide launcher scripts, JAILBROKEN.txt and crash reports"), true),
+            toggle("hide_dictionaries", _("Hide Kindle dictionaries from the Library"), true),
             toggle("same_layout", _("Same layout for every book (unless you change one)")),
             toggle("kindle_font", _("Kindle-like reading font (Bookerly if you add it, else Literata)")),
             toggle("before_you_go", _("'Before you go' at the end of a book (rate, review, read next)")),

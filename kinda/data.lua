@@ -8,14 +8,20 @@ local function exists(path)
 end
 M.exists = exists
 
+-- launcher scripts, JAILBROKEN.txt, Kindle dictionaries (see kinda/not_books.lua)
+local function not_a_book(path)
+    local ok, NotBooks = pcall(require, "kinda/not_books")
+    return ok and NotBooks.hidden(path) or false
+end
+
 --- The book you're reading now (last opened), or nil.
 function M.current_book()
     local file = G_reader_settings:readSetting("lastfile")
-    if exists(file) then return file end
+    if exists(file) and not not_a_book(file) then return file end
     local ok, ReadHistory = pcall(require, "readhistory")
     if ok and ReadHistory and ReadHistory.hist then
         for _, e in ipairs(ReadHistory.hist) do
-            if exists(e.file) then return e.file end
+            if exists(e.file) and not not_a_book(e.file) then return e.file end
         end
     end
 end
@@ -26,7 +32,7 @@ function M.recent_files(limit)
     local ok, ReadHistory = pcall(require, "readhistory")
     if ok and ReadHistory and ReadHistory.hist then
         for _, e in ipairs(ReadHistory.hist) do
-            if exists(e.file) and not seen[e.file] then
+            if exists(e.file) and not seen[e.file] and not not_a_book(e.file) then
                 seen[e.file] = true
                 out[#out + 1] = e.file
                 if limit and #out >= limit then break end
@@ -41,6 +47,7 @@ function M.library_files()
     local home = G_reader_settings:readSetting("home_dir")
     if not home or lfs.attributes(home, "mode") ~= "directory" then return {} end
     local ok_dr, DocumentRegistry = pcall(require, "document/documentregistry")
+    local ok_nb, NotBooks = pcall(require, "kinda/not_books")
     local files = {}
     local function scan(dir, depth)
         local ok, iter, state = pcall(lfs.dir, dir)
@@ -50,7 +57,8 @@ function M.library_files()
                 local path = dir .. "/" .. name
                 local attr = lfs.attributes(path)
                 if attr and attr.mode == "file" then
-                    if not ok_dr or DocumentRegistry:hasProvider(path) then
+                    if (not ok_dr or DocumentRegistry:hasProvider(path))
+                            and not (ok_nb and NotBooks.hidden(path, name)) then
                         files[#files + 1] = { file = path, mtime = attr.modification or 0 }
                     end
                 elseif attr and attr.mode == "directory" and depth < 2 and not name:match("%.sdr$") then

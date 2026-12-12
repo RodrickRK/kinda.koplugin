@@ -91,13 +91,23 @@ local function search()
 end
 
 -- ---------------------------------------------------------------- data
+-- YOUR LIBRARY shows books from the home folder only. Reading history also
+-- holds things like KOReader's Quickstart Guide (koreader/help/), which isn't
+-- one of your books.
+local function in_home(f)
+    local home = G_reader_settings:readSetting("home_dir")
+    if not home or home == "" then return true end
+    home = home:gsub("/+$", "")
+    return f:sub(1, #home + 1) == home .. "/"
+end
+
 local function gather()
     local recent = {}
     local cur = Data.current_book()
-    if cur then recent[1] = cur end
-    for _, f in ipairs(Data.recent_files(4)) do
+    if cur and in_home(cur) then recent[1] = cur end
+    for _, f in ipairs(Data.recent_files(8)) do
         if #recent >= 3 then break end
-        if f ~= cur then recent[#recent + 1] = f end
+        if f ~= recent[1] and in_home(f) then recent[#recent + 1] = f end
     end
     local all = Data.library_files()
     local shown = {}
@@ -450,6 +460,19 @@ end
 
 function M.is_shown() return current ~= nil end
 
+-- true while landscape has hidden Home; rotating back to portrait reopens it
+local rotated_away = false
+
+--- The bottom bar's Home button. Home is portrait-only, so in landscape this
+--- turns the screen upright first; the rotate hook below then opens Home.
+function M.go()
+    if portrait() then return M.show() end
+    local f = require("apps/filemanager/filemanager").instance
+    if not f then return end
+    rotated_away = true
+    f:onSetRotationMode(Screen.DEVICE_ROTATED_UPRIGHT)
+end
+
 --- Rebuild Home after a book changed (status, Up next, deleted…).
 function M.refresh()
     if not current then return end
@@ -471,14 +494,30 @@ function M.install()
         return r
     end
     -- Rotation rebuilds the file browser: rebuild Home for the new size too.
-    local orig_reinit = FileManager.reinit
-    FileManager.reinit = function(self, ...)
-        local was_shown = current ~= nil
-        close_home()
-        local r = orig_reinit(self, ...)
-        if was_shown then UIManager:nextTick(M.show) end
-        return r
+    -- KOReader sets FileManager.rotate = FileManager.reinit when it loads, so
+    -- rotate still points at the original and has to be wrapped on its own.
+    -- Home is portrait-only: in landscape M.show() does nothing and the Library shows.
+    -- Rotating back to portrait brings Home back if landscape had hidden it.
+    local function wrap_rebuild(orig)
+        return function(self, ...)
+            local want = current ~= nil or rotated_away
+            close_home()
+            local r = orig(self, ...)
+            -- KOReader only refreshes the e-ink panel over the new file list, so
+            -- the strip under it (Kinda's bottom bar) would keep showing stale
+            -- pixels from the other orientation. Refresh the whole screen.
+            UIManager:setDirty(nil, "full")
+            if want then
+                UIManager:nextTick(function()
+                    rotated_away = not portrait()
+                    M.show()
+                end)
+            end
+            return r
+        end
     end
+    FileManager.reinit = wrap_rebuild(FileManager.reinit)
+    if FileManager.rotate then FileManager.rotate = wrap_rebuild(FileManager.rotate) end
     local orig_onClose = FileManager.onClose
     FileManager.onClose = function(self, ...)
         close_home()
