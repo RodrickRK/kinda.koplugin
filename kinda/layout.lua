@@ -168,11 +168,12 @@ end
 function M.apply_defaults()
     if G_reader_settings:readSetting("kinda_reading_defaults_done") then return end
     local function unset(key) return G_reader_settings:readSetting(key) == nil end
-    -- the layout itself starts at KOReader's "normal" (medium) margins and line
-    -- spacing, even if something was saved before; you can change it again in Aa
-    local m = G_defaults and G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_MEDIUM")
+    -- the layout itself starts at Kinda's "Normal" margins (about 5% of the page
+    -- width per side, see kinda/aa_sheet.lua) and KOReader's medium line spacing,
+    -- even if something was saved before; you can change it again in Aa
+    local m = G_defaults and G_defaults:readSetting("DCREREADER_CONFIG_H_MARGIN_SIZES_XX_LARGE")
     if type(m) == "table" then m = m[1] end
-    m = tonumber(m) or 10
+    m = tonumber(m) or 30
     G_reader_settings:saveSetting("copt_h_page_margins", { m, m })
     local ls = G_defaults and tonumber(G_defaults:readSetting("DCREREADER_CONFIG_LINE_SPACE_PERCENT_MEDIUM")) or 100
     G_reader_settings:saveSetting("copt_line_spacing", ls)
