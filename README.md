@@ -140,7 +140,7 @@ The full description is at the top of `kinda/store/sources.lua`.
 
 ## Notes
 
-- **Portrait only:** Home and the bottom bar are designed for portrait. In landscape you get the normal Library and reader, with the filter row and toolbar still available.
+- **Landscape:** Home and the bottom bar work in both orientations; in landscape the "New in your library" row fits more covers. A rotation you pick from the Control Centre while in the Library stays when KOReader rebuilds the Library (for example after you close a book).
 - **Covers:** come from KOReader's CoverBrowser plugin (on by default). Books without a cover show their title instead.
 - **Kindle book formats:** KOReader opens `.azw` and `.mobi`, but not `.azw3` or `.kfx`, so those don't appear in the Library. Books from Send to Kindle often arrive as `.azw3`: convert them to EPUB in Calibre and copy them to your home folder. Kindle Store purchases are protected with DRM and only open in the Kindle's own reader.
 - **KOReader's main menu:** Settings → All settings.

@@ -76,7 +76,13 @@ local function buttons()
           state = function() return G_reader_settings:isTrue("night_mode") end,
           run = function() local ui = active_ui(); if ui then ui:handleEvent(Event:new("ToggleNightMode")) end end },
         { label = _("Rotate"), icon = "appbar.rotation", run = function()
-            local ui = active_ui(); if ui then ui:handleEvent(Event:new("IterateRotation")) end
+            local ui = active_ui(); if not ui then return end
+            ui:handleEvent(Event:new("IterateRotation"))
+            -- In the Library, keep the new rotation: KOReader resets the Library to
+            -- its saved rotation whenever it rebuilds it (e.g. after closing a book).
+            if not require("apps/reader/readerui").instance then
+                G_reader_settings:saveSetting("fm_rotation_mode", Screen:getRotationMode())
+            end
         end },
         { label = _("Refresh"), icon = "cre.render.reload", run = function()
             UIManager:setDirty(nil, "full")
@@ -325,7 +331,30 @@ end
 function M.is_shown() return current ~= nil end
 
 --- Library: swipe down at the top opens the control centre (tap still opens Settings).
+-- A book opened from the Library opens in the Library's rotation, like a Kindle.
+-- (KOReader otherwise uses the book's own saved rotation, or portrait.)
+local function carry_rotation_into_books()
+    local ReaderUI = require("apps/reader/readerui")
+    local ReaderView = require("apps/reader/modules/readerview")
+    local pending
+    local orig_show = ReaderUI.showReader
+    ReaderUI.showReader = function(self, ...)
+        pending = require("apps/filemanager/filemanager").instance and Screen:getRotationMode() or nil
+        return orig_show(self, ...)
+    end
+    local orig_read = ReaderView.onReadSettings
+    ReaderView.onReadSettings = function(self, config, ...)
+        if pending ~= nil and config and G_reader_settings:nilOrFalse("lock_rotation") then
+            config:saveSetting(self.ui.paging and "kopt_rotation_mode" or "copt_rotation_mode", pending)
+        end
+        pending = nil
+        return orig_read(self, config, ...)
+    end
+end
+
 function M.install()
+    local ok_rot, err_rot = pcall(carry_rotation_into_books)
+    if not ok_rot then logger.warn("Kinda: rotation carry-over not installed:", err_rot) end
     local FileManagerMenu = require("apps/filemanager/filemanagermenu")
     local orig_swipe = FileManagerMenu.onSwipeShowMenu
     FileManagerMenu.onSwipeShowMenu = function(self, ges, ...)
