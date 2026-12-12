@@ -34,10 +34,13 @@ local TABS = {
     { id = "more",   label = _("More") },
 }
 
+-- KOReader scales a margin step by screen width / 600, so a step is the same
+-- share of the page on every device: 15 ~ 2.5%, 30 ~ 5%, 50 ~ 8% per side.
+-- KOReader's three smallest steps (5/10/15) were too close together to tell apart.
 local MARGINS = {
-    { _("Narrow"), "DCREREADER_CONFIG_H_MARGIN_SIZES_SMALL", 10 },
-    { _("Normal"), "DCREREADER_CONFIG_H_MARGIN_SIZES_MEDIUM", 15 },
-    { _("Wide"),   "DCREREADER_CONFIG_H_MARGIN_SIZES_LARGE", 20 },
+    { _("Narrow"), "DCREREADER_CONFIG_H_MARGIN_SIZES_LARGE", 15 },
+    { _("Normal"), "DCREREADER_CONFIG_H_MARGIN_SIZES_XX_LARGE", 30 },
+    { _("Wide"),   "DCREREADER_CONFIG_H_MARGIN_SIZES_XXX_LARGE", 50 },
 }
 local WEIGHTS = { -1, -0.5, 0, 0.5, 1, 1.5, 3 }
 local FONTS_PER_PAGE = 4
