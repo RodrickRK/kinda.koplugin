@@ -18,9 +18,9 @@ local function S(v) return Screen:scaleBySize(v) end
 
 local M = {}
 
--- Portrait only: in landscape there's no room under the list.
+-- Shown in both orientations; its sizes follow the screen height.
 function M.enabled()
-    return require("kinda/settings").get("navbar") and Screen:getHeight() >= Screen:getWidth()
+    return require("kinda/settings").get("navbar")
 end
 
 function M.height() return math.floor(Screen:getHeight() * 0.07) end -- Kindle: ~7% of the screen
@@ -30,7 +30,7 @@ local function fm() return require("apps/filemanager/filemanager").instance end
 -- ---------------------------------------------------------------- actions
 local function go_home()
     local home = require("kinda/home")
-    if require("kinda/settings").get("home") then home.show() end
+    if require("kinda/settings").get("home") then home.go() end
 end
 
 local function go_library()
@@ -213,7 +213,11 @@ Bar.onTapCover = Bar.onTapBar
 local function inject(fmi)
     local frame = fmi and fmi[1]
     local fc = fmi and fmi.file_chooser
-    if not (frame and fc) or frame[1] ~= fc then return end
+    if not (frame and fc) or frame[1] ~= fc then
+        logger.warn("Kinda: navbar not added: unexpected Library layout",
+            tostring(frame and frame[1] and (frame[1].name or frame[1].widget_name)))
+        return
+    end
     local VerticalGroup = require("ui/widget/verticalgroup")
     local bar = Bar:new{}
     local group = VerticalGroup:new{ fc, bar }

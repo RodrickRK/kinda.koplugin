@@ -91,13 +91,23 @@ local function search()
 end
 
 -- ---------------------------------------------------------------- data
+-- YOUR LIBRARY shows books from the home folder only. Reading history also
+-- holds things like KOReader's Quickstart Guide (koreader/help/), which isn't
+-- one of your books.
+local function in_home(f)
+    local home = G_reader_settings:readSetting("home_dir")
+    if not home or home == "" then return true end
+    home = home:gsub("/+$", "")
+    return f:sub(1, #home + 1) == home .. "/"
+end
+
 local function gather()
     local recent = {}
     local cur = Data.current_book()
-    if cur then recent[1] = cur end
-    for _, f in ipairs(Data.recent_files(4)) do
+    if cur and in_home(cur) then recent[1] = cur end
+    for _, f in ipairs(Data.recent_files(8)) do
         if #recent >= 3 then break end
-        if f ~= cur then recent[#recent + 1] = f end
+        if f ~= recent[1] and in_home(f) then recent[#recent + 1] = f end
     end
     local all = Data.library_files()
     local shown = {}
@@ -120,7 +130,7 @@ local function gather()
     local new_row = {}
     for _, b in ipairs(all) do
         new_row[#new_row + 1] = b.file
-        if #new_row >= 5 then break end
+        if #new_row >= 10 then break end -- landscape fits more than portrait's 5
     end
     return recent, up_next, new_row
 end
@@ -251,7 +261,14 @@ function Home:layout()
     local n, row_gap = 5, S(10)
     local cw = math.floor((W - row_gap * (n - 1)) / n)
     local ch = math.min(H - row_top - head_h, math.floor(cw * 1.5))
+    if ch < math.floor(cw * 1.5) then
+        -- landscape: the row is short, so keep covers book-shaped and fit more
+        cw = math.floor(ch * 2 / 3)
+        n = math.max(1, math.min(10, math.floor((W + row_gap) / (cw + row_gap))))
+        row_gap = n > 1 and math.floor((W - n * cw) / (n - 1)) or 0
+    end
     for i, f in ipairs(new_row) do
+        if i > n then break end
         covers[#covers + 1] = { file = f, rect = Geom:new{ x = (i - 1) * (cw + row_gap), y = row_top + head_h, w = cw, h = ch } }
     end
     for _, c in ipairs(covers) do region(c.rect, opener(c.file), menuer(c.file)) end
@@ -428,12 +445,9 @@ function Home:paintTo(bb, x, y)
 end
 
 -- ---------------------------------------------------------------- public
-local function portrait() return Screen:getHeight() >= Screen:getWidth() end
-M.portrait = portrait
 
 function M.show()
     if current then return current end
-    if not portrait() then return end -- the layout is portrait-only; landscape shows the Library
     current = Home:new{}
     UIManager:show(current, "full")
     -- keep the clock fresh while Home is up
@@ -449,6 +463,9 @@ function M.show()
 end
 
 function M.is_shown() return current ~= nil end
+
+--- The bottom bar's Home button.
+function M.go() return M.show() end
 
 --- Rebuild Home after a book changed (status, Up next, deleted…).
 function M.refresh()
@@ -471,14 +488,25 @@ function M.install()
         return r
     end
     -- Rotation rebuilds the file browser: rebuild Home for the new size too.
-    local orig_reinit = FileManager.reinit
-    FileManager.reinit = function(self, ...)
-        local was_shown = current ~= nil
-        close_home()
-        local r = orig_reinit(self, ...)
-        if was_shown then UIManager:nextTick(M.show) end
-        return r
+    -- KOReader sets FileManager.rotate = FileManager.reinit when it loads, so
+    -- rotate still points at the original and has to be wrapped on its own.
+    local function wrap_rebuild(orig)
+        return function(self, ...)
+            local want = current ~= nil
+            close_home()
+            local r = orig(self, ...)
+            -- KOReader only refreshes the e-ink panel over the new file list, so
+            -- the strip under it (Kinda's bottom bar) would keep showing stale
+            -- pixels from the other orientation. Refresh the whole screen.
+            UIManager:setDirty(nil, "full")
+            if want then
+                UIManager:nextTick(M.show)
+            end
+            return r
+        end
     end
+    FileManager.reinit = wrap_rebuild(FileManager.reinit)
+    if FileManager.rotate then FileManager.rotate = wrap_rebuild(FileManager.rotate) end
     local orig_onClose = FileManager.onClose
     FileManager.onClose = function(self, ...)
         close_home()

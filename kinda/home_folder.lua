@@ -58,7 +58,7 @@ function M.install()
     local orig_walk = FileChooser.getPathList
     local depth = 0
     FileChooser.getPathList = function(self, path, collate, dirs, files)
-        if not (FileChooser.show_flat_view and self.is_fm) then
+        if not (FileChooser.show_flat_view and require("kinda/not_books").is_library(self)) then
             return orig_walk(self, path, collate, dirs, files)
         end
         if depth > M.MAX_DEPTH or #files >= M.MAX_FILES or strip_slash(path) == data_dir then
