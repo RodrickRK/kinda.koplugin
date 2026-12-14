@@ -14,6 +14,7 @@ Kinda is a plain KOReader plugin: no patches, no other plugins needed.
   - **Your library:** your current book plus your two most recent.
   - **Up next:** your *To Be Read* collection, followed by unread books.
   - **New in your library:** the five newest books.
+  - **Back button:** like a Kindle, Back does nothing on Home. On devices where Back is also the way out to a launcher (for example Android e-readers), turn on **Tools → Kinda → Home: Back button exits KOReader** and Back leaves KOReader instead.
   - Tap a cover to open the book. Long-press a cover for KOReader's book menu.
 - **Bottom bar.** Home | current book cover | Library, on both Home and the Library. The cover sticks out above the bar. Tap it to carry on reading.
 - **Library**, which is KOReader's file browser restyled:
