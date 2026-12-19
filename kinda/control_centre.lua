@@ -136,8 +136,15 @@ function Panel:init()
     }
     if self.has_brightness then
         local br = Geom:new{ x = 0, y = self.bright_y - S(6), w = sw, h = self.bright_h + S(12) }
+        -- The slide that opened the panel keeps sending pans after it appears;
+        -- those must not drag the slider. Dragging works from the next touch on.
+        self.armed = false
+        self.ges_events.Touch = { GestureRange:new{ ges = "touch", range = self.dimen } }
         self.ges_events.Pan = { GestureRange:new{ ges = "pan", range = br } }
         self.ges_events.PanRelease = { GestureRange:new{ ges = "pan_release", range = br } }
+        -- a drag that starts with a pause arrives as hold_pan / hold_release
+        self.ges_events.HoldPan = { GestureRange:new{ ges = "hold_pan", range = br } }
+        self.ges_events.HoldRelease = { GestureRange:new{ ges = "hold_release", range = br } }
     end
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
 end
@@ -285,15 +292,31 @@ function Panel:onTap(_, ges)
     return true
 end
 
+function Panel:onTouch()
+    self.armed = true
+    return false -- let the tap/pan that follows be handled as usual
+end
+
 function Panel:onPan(_, ges)
-    if self.has_brightness and ges and ges.pos then
+    if self.has_brightness and self.armed and ges and ges.pos then
         self:apply_slider_x(ges.pos.x, "fast")
     end
     return true
 end
 
 function Panel:onPanRelease()
+    if not self.armed then self.armed = true; return true end -- end of the opening slide
     if self.has_brightness then UIManager:setDirty(self, "ui") end
+    return true
+end
+
+function Panel:onHoldPan(_, ges) return self:onPan(_, ges) end
+
+function Panel:onHoldRelease(_, ges)
+    if self.has_brightness and self.armed and ges and ges.pos then
+        self:apply_slider_x(ges.pos.x, "fast")
+        UIManager:setDirty(self, "ui")
+    end
     return true
 end
 

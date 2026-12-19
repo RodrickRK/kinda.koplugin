@@ -6,7 +6,7 @@
 --   12 books
 --   ...
 --   ‹ ›                                  Page 1 of 2
--- rows: { title, subtitle, right, check (true/false: a checkbox), on_tap(row, page), on_hold(row, page) }
+-- rows: { title, subtitle (text, or a function worked out when first drawn), right, check (true/false: a checkbox), on_tap(row, page), on_hold(row, page) }
 -- opts: title, rows() (a function, called again on refresh), empty, on_add(page), on_close()
 local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
@@ -122,6 +122,12 @@ function Page:paintTo(bb, x, y)
         end
         local tw = right - tx
         local title = TextWidget:new{ text = it.title or "", face = f_title, max_width = tw }
+        if type(it.subtitle) == "function" then
+            -- worked out when first shown, then kept
+            local f = it.subtitle
+            local ok, text = pcall(require("kinda/book_index").timed, "row details", f)
+            it.subtitle = ok and text or ""
+        end
         local sub = it.subtitle and it.subtitle ~= "" and TextWidget:new{ text = it.subtitle, face = f_sub,
             max_width = tw, fgcolor = Blitbuffer.COLOR_DARK_GRAY } or nil
         local block = title:getSize().h + (sub and (S(4) + sub:getSize().h) or 0)

@@ -1,6 +1,7 @@
--- Kinda Settings: a flat, Kindle-like list that replaces KOReader's tabbed menu.
--- Each row regroups KOReader's own (live) menu entries, so every toggle and
--- submenu is KOReader's: nothing is redefined here. "All settings" opens
+-- Kinda Settings: a Kindle-like list of categories that replaces KOReader's tabbed menu.
+-- Each category mixes Kinda's own switches (kinda/menu_items.lua) with KOReader's
+-- live menu entries, under small headings, with rarely used ones in "More…".
+-- KOReader's entries run exactly as in its own menu. "All settings" opens
 -- KOReader's original menu.
 local Blitbuffer = require("ffi/blitbuffer")
 local Device = require("device")
@@ -22,45 +23,6 @@ local S, F, R = UI.S, UI.F, UI.R
 local M = {}
 local current
 
--- ---------------------------------------------------------------- rows
--- "id" = that menu entry; "id/*" = the entries inside it.
-local function wifi_state()
-    local ok, NetworkMgr = pcall(require, "ui/network/manager")
-    if not ok then return nil end
-    local on = NetworkMgr.isWifiOn and NetworkMgr:isWifiOn()
-    return on and _("On") or _("Off")
-end
-
-local ROWS = {
-    { title = _("Wi-Fi and Sync"), icon = "wifi", value = wifi_state,
-      refs = { "network/*", "progress_sync", "cloud_storage", "cloudstorage", "calibre" } },
-    { title = _("Appearance"), icon = "appbar.contrast", summary = _("Kinda, dark mode, display"),
-      refs = { "kinda/*", "night_mode", "filemanager_display_mode", "screen_notification" } },
-    { title = _("Screen"), icon = "appbar.pageview", summary = _("Rotation, refresh, sleep screen"),
-      refs = { "screen/*" } },
-    { title = _("Reading"), icon = "appbar.textsize", summary = _("Fonts, layout, page turns"),
-      refs = { "typeset/*", "document/*", "page_turns", "navigation/*" } },
-    { title = _("Library"), icon = "appbar.filebrowser", summary = _("Display, sorting, collections"),
-      refs = { "filemanager_settings/*", "history", "open_last_document", "favorites", "collections",
-               "bookmark_browser" } },
-    { title = _("Search and Lookup"), icon = "appbar.search", summary = _("Dictionary, Wikipedia, catalogues"),
-      refs = { "search/*" } },
-    { title = _("Tools"), icon = "appbar.tools", summary = _("Statistics, plugins, export"),
-      refs = { "tools/*" } },
-    { title = _("Device"), icon = "appbar.settings", summary = _("Language, gestures, power"),
-      refs = { "language", "device/*", "taps_and_gestures/*", "help", "exit_menu" } },
-    { title = _("Reading stats"), icon = "appbar.pageview", summary = _("Time read, daily breakdown and streak"),
-      run = function() require("kinda/reading_stats").show() end,
-      available = function() return true end },
-    { title = _("Goodreads"), icon = "star.full", summary = _("Import your shelves and ratings"),
-      run = function() require("kinda/goodreads").show() end,
-      available = function() return true end },
-    { title = _("Plugin store"), icon = "appbar.tools", summary = _("Find and update plugins (App Store)"),
-      run = function() require("kinda/appstore").open() end,
-      available = function() return require("kinda/appstore").available() end },
-    { title = _("All settings"), icon = "appbar.menu", summary = _("KOReader's full menu"), all = true },
-}
-
 -- ---------------------------------------------------------------- KOReader menu access
 local function koreader_menu()
     local ReaderUI = require("apps/reader/readerui")
@@ -74,17 +36,22 @@ local function koreader_menu()
     return menu, ui
 end
 
+local function in_book()
+    local ReaderUI = require("apps/reader/readerui")
+    return ReaderUI.instance ~= nil and ReaderUI.instance.document ~= nil
+end
+
 local function index_items(tabs)
     local index = {}
     local function walk(list)
-        for _, item in ipairs(list) do
+        for __, item in ipairs(list) do
             if type(item) == "table" then
                 if item.id and not index[item.id] then index[item.id] = item end
                 if type(item.sub_item_table) == "table" then walk(item.sub_item_table) end
             end
         end
     end
-    for _, tab in ipairs(tabs or {}) do
+    for __, tab in ipairs(tabs or {}) do
         -- top-level tabs keep their order id ("typeset", "search", "tools", ...)
         if tab.id and not index[tab.id] then index[tab.id] = tab end
         walk(tab)
@@ -92,31 +59,174 @@ local function index_items(tabs)
     return index
 end
 
-local function collect(row)
-    local menu = koreader_menu()
-    if not (menu and menu.tab_item_table) then return {} end
-    local index = index_items(menu.tab_item_table)
-    local out, seen = {}, {}
+-- ---------------------------------------------------------------- categories
+-- A category is a list of parts:
+--   { h = "HOME" }                 a small grey heading
+--   "kinda:<name>"                 one of Kinda's entries (kinda/menu_items.lua)
+--   "<id>"  /  "<id>/*"            a KOReader menu entry / the entries inside it
+--   { group = title, parts }       a row that opens its own page with those parts
+--   { more = parts }               the "More…" row at the bottom
+--   { note = text }                a grey line that does nothing
+--   { book = parts, else_note }    parts shown only while a book is open
+-- KOReader entries come from its live menu, so they run exactly as there. An
+-- entry appears once: whatever an earlier part placed is skipped later on.
+local function wifi_state()
+    local ok, NetworkMgr = pcall(require, "ui/network/manager")
+    if not ok then return nil end
+    local on = NetworkMgr.isWifiOn and NetworkMgr:isWifiOn()
+    return on and _("On") or _("Off")
+end
+
+local CATEGORIES = {
+    { key = "wifi", title = _("Wi-Fi and Sync"), icon = "wifi", value = wifi_state,
+      parts = { "network/*", "progress_sync", "cloud_storage", "cloudstorage", "calibre" } },
+    { key = "library", title = _("Home and Library"), icon = "appbar.filebrowser",
+      summary = _("Folders, collections, covers"),
+      parts = {
+          { h = _("HOME") }, "kinda:home", "kinda:navbar",
+          { h = _("LIBRARY") }, "kinda:library_folders", "kinda:library_flat",
+          "kinda:library_collections_in_all", "kinda:library_header", "kinda:book_menu",
+          "filemanager_display_mode",
+          { h = _("COVERS") }, "kinda:library_covers_fill",
+          { more = { "kinda:hide_helper_files", "kinda:hide_dictionaries", "filemanager_settings/*",
+                     "history", "open_last_document", "favorites", "collections", "bookmark_browser" } },
+      } },
+    { key = "reading", title = _("Reading"), icon = "appbar.textsize",
+      summary = _("Toolbar, fonts, stats"),
+      parts = {
+          { h = _("KINDA") }, "kinda:toolbar", "kinda:reader_gestures", "kinda:same_layout",
+          "kinda:kindle_font", "kinda:before_you_go",
+          { h = _("THIS BOOK") },
+          { book = { { group = _("Fonts and layout"), parts = { "typeset/*" } }, "page_turns", "status_bar" },
+            else_note = _("Open a book to change its fonts and layout") },
+          { h = _("STATS") }, "kinda:reading_stats",
+          { more = { "document/*", "navigation/*" } },
+      } },
+    { key = "screen", title = _("Screen and Light"), icon = "appbar.contrast",
+      summary = _("Dark mode, lock screen"),
+      parts = {
+          { h = _("DISPLAY") }, "frontlight", "night_mode", "kinda:ui_size", "screen_rotation", "screen_eink_opt",
+          { h = _("CONTROL CENTRE") }, "kinda:control_centre", "kinda:control_centre_brightness",
+          { h = _("LOCK SCREEN") }, "kinda:lock_screen", "kinda:lock_screen_clock", "kinda:preview_lock_screen",
+          "screensaver", "coverimage",
+          { more = { "screen/*" } },
+      } },
+    { key = "store", title = _("Store and Goodreads"), icon = "star.full",
+      summary = _("Book sources, your shelves"),
+      parts = { "kinda:store", "kinda:store_zlibrary", "kinda:store_annas", "kinda:zlibrary_account",
+                "kinda:goodreads" } },
+    { key = "device", title = _("Device"), icon = "appbar.settings",
+      summary = _("Language, gestures, power"),
+      parts = {
+          { h = _("LANGUAGE AND KEYBOARD") }, "language", "keyboard_layout", "external_keyboard",
+          { h = _("GESTURES") }, { group = _("Taps and gestures"), parts = { "taps_and_gestures/*" } },
+          { h = _("POWER AND SLEEP") }, "autosuspend", "autoshutdown", "autostandby", "device_status_alarm",
+          { more = { "device/*", "help", "exit_menu" } },
+      } },
+    { key = "tools", title = _("Tools"), icon = "appbar.tools",
+      summary = _("Plugins, dictionary, statistics"),
+      parts = { "kinda:plugin_store",
+                { group = _("Dictionary and Wikipedia"), parts = { "search/*" } },
+                "tools/*" } },
+    { key = "about", title = _("About Kinda"), icon = "appbar.menu", value = function()
+          local ok, U = pcall(require, "kinda/updater")
+          return ok and U.current_version and U.current_version() or nil
+      end,
+      parts = { "kinda:check_updates", "kinda:auto_update_check", "kinda:settings_page" } },
+    { key = "all", title = _("All settings"), icon = "appbar.menu", summary = _("KOReader's full menu"), all = true },
+}
+
+local function heading(text) return { text = text, kinda_heading = true } end
+
+-- KOReader's names that don't read well out of their own menu
+local RENAME = {
+    filebrowser_settings = _("File browser settings"),
+    night_mode = _("Dark mode"),
+    screen_eink_opt = _("Refresh and e-ink"),
+}
+
+local function renamed(item)
+    local name = item.id and RENAME[item.id]
+    if not name then return item end
+    -- a stand-in with the new name; everything else is the original entry
+    return setmetatable({ text = name, text_func = false }, { __index = item })
+end
+
+--- Turns a category's parts into menu entries (Kinda's and KOReader's).
+local function build(parts, index, seen)
+    local MI = require("kinda/menu_items")
+    local out = {}
     local function add(item)
         if item and not seen[item] and (item.text or item.text_func) then
             seen[item] = true
-            out[#out + 1] = item
+            out[#out + 1] = renamed(item)
         end
     end
-    for _, ref in ipairs(row.refs or {}) do
-        local id, all = ref:match("^(.-)(/%*)$")
-        id = id or ref
-        local src = index[id]
-        if src then
-            if all then
-                local list = src.sub_item_table or src
-                for _, item in ipairs(list) do add(item) end
-            else
-                add(src)
+    local function add_parts(list)
+        for __, part in ipairs(list) do
+            if type(part) == "string" then
+                local name = part:match("^kinda:(.+)$")
+                if name then
+                    add(MI.get(name))
+                else
+                    local id, all = part:match("^(.-)(/%*)$")
+                    id = id or part
+                    local src = index[id]
+                    if src then
+                        if all then
+                            for __, item in ipairs(src.sub_item_table or src) do
+                                if type(item) == "table" then add(item) end
+                            end
+                        else
+                            add(src)
+                        end
+                    end
+                end
+            elseif part.h then
+                out[#out + 1] = heading(part.h)
+            elseif part.note then
+                out[#out + 1] = { text = part.note, enabled = false }
+            elseif part.book then
+                if in_book() then add_parts(part.book)
+                elseif part.else_note then out[#out + 1] = { text = part.else_note, enabled = false } end
+            elseif part.group then
+                local sub = build(part.parts, index, seen)
+                if #sub > 0 then out[#out + 1] = { text = part.group, sub_item_table = sub } end
+            elseif part.more then
+                local sub = build(part.more, index, seen)
+                if #sub > 0 then out[#out + 1] = { text = _("More…"), sub_item_table = sub, kinda_more = true } end
             end
         end
     end
-    return out
+    add_parts(parts)
+    -- drop headings with nothing under them
+    local clean = {}
+    for i, item in ipairs(out) do
+        local nxt = out[i + 1]
+        if not (item.kinda_heading and (not nxt or nxt.kinda_heading or nxt.kinda_more)) then
+            clean[#clean + 1] = item
+        end
+    end
+    return clean
+end
+
+local function collect(cat)
+    local menu = koreader_menu()
+    local index = index_items(menu and menu.tab_item_table)
+    -- Kinda's own entries are placed first everywhere, so KOReader's "X/*" lists
+    -- never repeat what a heading already shows
+    local seen = {}
+    for __, other in ipairs(CATEGORIES) do
+        if other ~= cat and other.parts then
+            -- entries named outright in another category stay there, not in a "/*" list here
+            for __, part in ipairs(other.parts) do
+                if type(part) == "string" and not part:find("/%*$") and not part:find("^kinda:") and index[part] then
+                    seen[index[part]] = true
+                end
+            end
+        end
+    end
+    return build(cat.parts, index, seen)
 end
 
 -- ---------------------------------------------------------------- inner pages
@@ -184,8 +294,14 @@ end
 
 function ListPage:filter()
     local list = {}
-    for _, item in ipairs(self.item_table or {}) do
-        if type(item) == "table" and (item.text or item.text_func) then list[#list + 1] = item end
+    for __, item in ipairs(self.item_table or {}) do
+        if type(item) == "table" and (item.text or item.text_func) then
+            -- a heading never sits alone at the bottom of a page
+            if item.kinda_heading and #list % self.per_page == self.per_page - 1 then
+                list[#list + 1] = { kinda_spacer = true }
+            end
+            list[#list + 1] = item
+        end
     end
     self.items = list
     self.pages = math.max(1, math.ceil(#list / self.per_page))
@@ -241,12 +357,19 @@ function ListPage:paintTo(bb, x, y)
         if not item then break end
         local ry = y + self.header_h + (i - 1) * self.row_h
         local cy = ry + math.floor(self.row_h / 2)
+        if item.kinda_spacer then goto continue end
+        if item.kinda_heading then
+            local hw = TextWidget:new{ text = item.text, face = Font:getFace("cfont", F(13)), bold = true,
+                fgcolor = Blitbuffer.COLOR_DARK_GRAY, max_width = sw - 2 * self.pad }
+            hw:paintTo(bb, x + self.pad, ry + self.row_h - hw:getSize().h - S(8)); hw:free()
+            goto continue
+        end
         local enabled = item_enabled(item)
         local color = enabled and Blitbuffer.COLOR_BLACK or Blitbuffer.COLOR_DARK_GRAY
         local right = x + sw - self.pad
         local sub = item.sub_item_table or item.sub_item_table_func
         local checked = item_checked(item)
-        if sub then
+        if sub or item.kinda_opens then
             local chev = TextWidget:new{ text = "›", face = Font:getFace("cfont", F(24)), fgcolor = color }
             right = right - chev:getSize().w
             chev:paintTo(bb, right, cy - math.floor(chev:getSize().h / 2)); chev:free()
@@ -271,6 +394,7 @@ function ListPage:paintTo(bb, x, y)
             max_width = right - S(16) - (x + self.pad) }
         tw:paintTo(bb, x + self.pad, cy - math.floor(tw:getSize().h / 2)); tw:free()
         bb:paintRect(x + self.pad, ry + self.row_h - 1, sw - 2 * self.pad, 1, Blitbuffer.COLOR_LIGHT_GRAY)
+        ::continue::
     end
     -- footer: page n of m
     if self.pages > 1 then
@@ -319,7 +443,7 @@ function ListPage:onTap(_, ges)
         return true
     end
     local item = self:item_at(pos)
-    if not item or not item_enabled(item) then return true end
+    if not item or item.kinda_heading or item.kinda_spacer or not item_enabled(item) then return true end
     if item.tap_input or item.tap_input_func then
         if not item.keep_menu_open then M.close_all() end
         self:onInput(item.tap_input or item.tap_input_func())
@@ -344,7 +468,7 @@ end
 
 function ListPage:onHold(_, ges)
     local item = self:item_at(ges.pos)
-    if not item then return true end
+    if not item or item.kinda_heading or item.kinda_spacer then return true end
     if item.hold_input or item.hold_input_func then
         if item.hold_keep_menu_open == false then M.close_all() end
         self:onInput(item.hold_input or item.hold_input_func())
@@ -419,6 +543,7 @@ local function all_items()
             end
         end
     end
+    walk(require("kinda/menu_items").tools_menu())
     for _, tab in ipairs(menu and menu.tab_item_table or {}) do walk(tab) end
     return out
 end
@@ -469,9 +594,14 @@ function Page:init()
     self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = self.dimen } } }
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } }, NextPage = { { Device.input.group.PgFwd } }, PrevPage = { { Device.input.group.PgBack } } } end
     self.rows = {}
-    for _, r in ipairs(ROWS) do
-        if r.all or (r.run and r.available()) or (not r.run and #collect(r) > 0) then self.rows[#self.rows + 1] = r end
+    local reading
+    for __, r in ipairs(CATEGORIES) do
+        if r.all or #collect(r) > 0 then
+            if r.key == "reading" and in_book() then reading = r else self.rows[#self.rows + 1] = r end
+        end
     end
+    -- inside a book, Reading comes first
+    if reading then table.insert(self.rows, 1, reading) end
     -- bigger interface sizes: rows shrink just enough to keep every row on screen
     local fit = math.floor((sh - self.header_h - S(8)) / math.max(1, #self.rows))
     self.row_h = math.min(self.row_h, fit)
@@ -536,10 +666,7 @@ function Page:onTap(_, ges)
     local i = math.floor((py - self.header_h) / self.row_h) + 1
     local r = self.rows[i]
     if not r then return true end
-    if r.run then
-        self:close()
-        r.run()
-    elseif r.all then
+    if r.all then
         open_all()
     else
         open_items(r.title, r.icon, collect(r))
@@ -559,6 +686,8 @@ end
 
 function Page:onCloseWidget()
     if current == self then current = nil end
+    -- switches that need a restart: ask once, now Settings is closed
+    UIManager:nextTick(function() require("kinda/menu_items").flush_restart() end)
 end
 
 -- ---------------------------------------------------------------- public

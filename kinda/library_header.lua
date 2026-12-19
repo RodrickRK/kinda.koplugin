@@ -29,6 +29,13 @@ local function height()
     return require("device").screen:scaleBySize(40)
 end
 
+local function CT() return require("kinda/collection_tiles") end
+
+-- the "Showing: Collections ✕" bar under the tabs (only while it shows)
+local function bar_height()
+    return CT().active() and require("device").screen:scaleBySize(52) or 0
+end
+
 local function current_status()
     local FileChooser = require("ui/widget/filechooser")
     local st = FileChooser.show_filter and FileChooser.show_filter.status
@@ -64,11 +71,27 @@ local function set_status(key)
     FileChooser.show_filter = FileChooser.show_filter or {}
     FileChooser.show_filter.status = key and { [key] = true } or nil
     G_reader_settings:saveSetting("show_filter", FileChooser.show_filter)
+    if CT().active() then -- a tab or status filter leaves Collections
+        CT().leave()
+        return
+    end
     refresh()
     rebuild()
 end
 
+-- FILTER / SORT: Kinda's drop-down card under the header row (✓ marks the current one)
 local function choose(title, items)
+    local list = {}
+    for _, it in ipairs(items) do
+        list[#list + 1] = { text = it.text .. (it.checked and "  ✓" or ""), run = it.callback }
+    end
+    local tb = header_tb
+    local below = tb and ((tb._kinda_y or 0) + tb.titlebar_height - (tb._kinda_bar_h or 0)) or nil
+    local ok, shown = pcall(function()
+        return require("kinda/popup").show(list, { anchor_y = below, title = (not below) and title or nil })
+    end)
+    if ok and shown then return end
+    -- fallback: KOReader's button dialog
     local UIManager = require("ui/uimanager")
     local ButtonDialog = require("ui/widget/buttondialog")
     local dialog
@@ -85,20 +108,38 @@ local function choose(title, items)
 end
 
 local function show_filter()
+    local in_colls = CT().active()
     local cur = current_status()
-    local items = {{ text = _("All"), checked = cur == nil, callback = function() set_status(nil) end }}
+    local items = {{ text = _("All"), checked = cur == nil and not in_colls, callback = function() set_status(nil) end }}
     for _, s in ipairs(STATUS) do
-        items[#items + 1] = { text = s.label, checked = cur == s.key,
+        items[#items + 1] = { text = s.label, checked = cur == s.key and not in_colls,
                               callback = function() set_status(s.key) end }
     end
+    items[#items + 1] = { text = _("Collections"), checked = in_colls, callback = function()
+        local FileChooser = require("ui/widget/filechooser")
+        if FileChooser.show_filter and FileChooser.show_filter.status then -- collections show every book
+            FileChooser.show_filter.status = nil
+            G_reader_settings:saveSetting("show_filter", FileChooser.show_filter)
+        end
+        CT().show_list()
+    end }
     choose(_("Filter"), items)
 end
 
 local function show_sort()
     local cur = G_reader_settings:readSetting("collate", "strcoll")
+    local v = CT().view()
+    local in_one = v and v.kind == "one"
+    local coll_order = in_one and Settings.get("collection_order")
     local items = {}
+    if in_one then
+        items[#items + 1] = { text = _("Collection order"), checked = coll_order, callback = function()
+            Settings.set("collection_order", true); refresh()
+        end }
+    end
     for _, s in ipairs(SORT) do
-        items[#items + 1] = { text = s.label, checked = cur == s.key, callback = function()
+        items[#items + 1] = { text = s.label, checked = cur == s.key and not coll_order, callback = function()
+            if in_one then Settings.set("collection_order", false) end
             G_reader_settings:saveSetting("collate", s.key); refresh()
         end }
     end
@@ -123,6 +164,7 @@ local function build(width)
 
     local h = height()
     local pad = math.floor(Screen:getWidth() * 0.042) - Size.padding.small
+    local in_colls = CT().active()
     local cur = current_status()
     local function btn(text, bold, cb)
         return Button:new{ text = text, text_font_face = "cfont", text_font_size = 17,
@@ -136,9 +178,9 @@ local function build(width)
     local left = HorizontalGroup:new{ align = "center", HorizontalSpan:new{ width = pad } }
     for i, q in ipairs(QUICK) do
         if i > 1 then table.insert(left, sep()) end
-        table.insert(left, btn(q.label, cur == q.key, function() set_status(q.key) end))
+        table.insert(left, btn(q.label, cur == q.key and not in_colls, function() set_status(q.key) end))
     end
-    local custom = cur and cur ~= "reading" and cur ~= "complete"
+    local custom = in_colls or (cur and cur ~= "reading" and cur ~= "complete")
     local right = HorizontalGroup:new{
         align = "center",
         btn((custom and "● " or "") .. _("FILTER"), custom, show_filter),
@@ -147,8 +189,54 @@ local function build(width)
         HorizontalSpan:new{ width = pad },
     }
     local dimen = Geom:new{ w = width, h = h }
-    return OverlapGroup:new{ dimen = dimen,
+    local row = OverlapGroup:new{ dimen = dimen,
         LeftContainer:new{ dimen = dimen, left }, RightContainer:new{ dimen = dimen, right } }
+    if not in_colls then return row end
+
+    -- "Showing: Collections ✕" (Kindle), under the tabs; a tap on its right end is ✕
+    local InputContainer = require("ui/widget/container/inputcontainer")
+    local GestureRange = require("ui/gesturerange")
+    local VerticalGroup = require("ui/widget/verticalgroup")
+    local bh = bar_height()
+    local S = function(v) return Screen:scaleBySize(v) end
+    local side = math.floor(Screen:getWidth() * 0.042)
+    local box_w, box_h = width - 2 * side, bh - S(10)
+    local Bar = InputContainer:extend{}
+    function Bar:init()
+        self.dimen = Geom:new{ x = 0, y = 0, w = width, h = bh }
+        self.ges_events = { Tap = { GestureRange:new{ ges = "tap", range = function() return self.dimen end } } }
+        local f = Font:getFace("cfont", 17)
+        self.t1 = TextWidget:new{ text = _("Showing:") .. " ", face = f, bold = true }
+        self.close_w = S(44)
+        self.t2 = TextWidget:new{ text = CT().label() or "", face = f,
+            max_width = box_w - S(14) - self.t1:getSize().w - self.close_w - S(8) }
+        self.x = TextWidget:new{ text = "✕", face = Font:getFace("cfont", 20) }
+    end
+    function Bar:getSize() return Geom:new{ w = width, h = bh } end
+    function Bar:paintTo(bb, x, y)
+        self.dimen.x, self.dimen.y = x, y
+        local bx, by = x + side, y
+        bb:paintRect(bx, by, box_w, box_h, Blitbuffer.COLOR_WHITE)
+        bb:paintBorder(bx, by, box_w, box_h, math.max(1, S(1)), Blitbuffer.COLOR_BLACK)
+        local th = self.t1:getSize().h
+        local ty = by + math.floor((box_h - th) / 2)
+        self.t1:paintTo(bb, bx + S(14), ty)
+        self.t2:paintTo(bb, bx + S(14) + self.t1:getSize().w, ty)
+        local xs = self.x:getSize()
+        self.x:paintTo(bb, bx + box_w - math.floor((self.close_w + xs.w) / 2),
+            by + math.floor((box_h - xs.h) / 2))
+    end
+    function Bar:onTap(_, ges)
+        if ges and ges.pos and ges.pos.x >= self.dimen.x + side + box_w - self.close_w - S(20)
+                and ges.pos.y < self.dimen.y + box_h then
+            CT().back()
+            return true
+        end
+    end
+    function Bar:free()
+        self.t1:free(); self.t2:free(); self.x:free()
+    end
+    return VerticalGroup:new{ align = "left", row, Bar:new{} }
 end
 
 local function place(tb)
@@ -158,7 +246,7 @@ local function place(tb)
         tb._kinda_header:free()
     end
     local header = build(width)
-    header.overlap_offset = { 0, tb.titlebar_height - height() }
+    header.overlap_offset = { 0, tb.titlebar_height - height() - (tb._kinda_bar_h or 0) }
     tb._kinda_header = header
     table.insert(tb, header)
     header_tb = tb
@@ -172,7 +260,7 @@ local function top_layout(tb)
     local S = function(v) return Screen:scaleBySize(v) end
     local sw = tb.width or Screen:getWidth()
     local pad = math.floor(sw * 0.042)
-    local zone = tb.titlebar_height - height()
+    local zone = tb.titlebar_height - height() - (tb._kinda_bar_h or 0)
     local status_h = S(30)
     local search_h = math.min(S(44), zone - status_h - S(6))
     local more_w = S(40)
@@ -246,7 +334,7 @@ local function top_tap(tb, ges)
     local fm = chooser()
     if not fm then return end
     if inside(L.search) then
-        if fm.filesearcher then fm.filesearcher:onShowFileSearch() end
+        if not require("kinda/search").show() and fm.filesearcher then fm.filesearcher:onShowFileSearch() end
         return true
     elseif L.cart and inside(L.cart) then
         require("kinda/store/cart").open()
@@ -307,11 +395,14 @@ function M.install()
             local info = debug.getinfo(2, "S")
             is_fm = (info and info.source or ""):find("apps/filemanager/filemanager%.lua$") ~= nil
         end
+        local bar_h = 0
         if is_fm then -- room for the header row, and a full-size search box above it
-            t.bottom_v_padding = (t.bottom_v_padding or 0) + height() + require("device").screen:scaleBySize(14)
+            bar_h = bar_height()
+            t.bottom_v_padding = (t.bottom_v_padding or 0) + height() + bar_h + require("device").screen:scaleBySize(14)
         end
         local tb = orig_new(cls, t, ...)
         if is_fm then
+            tb._kinda_bar_h = bar_h
             local ok, err = pcall(place, tb)
             if not ok then logger.warn("Kinda: library header failed:", err) end
             ok, err = pcall(take_over_top, tb)
@@ -320,5 +411,7 @@ function M.install()
         return tb
     end
 end
+
+function M.rebuild() rebuild() end
 
 return M

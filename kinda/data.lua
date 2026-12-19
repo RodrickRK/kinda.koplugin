@@ -42,32 +42,17 @@ function M.recent_files(limit)
     return out
 end
 
---- All books under the home folder (2 levels deep), newest file first.
+--- All books under the library folders (home + extra), newest file first.
+--- Reads the shared book list (kinda/book_index.lua): no scan unless a folder changed.
 function M.library_files()
-    local home = G_reader_settings:readSetting("home_dir")
-    if not home or lfs.attributes(home, "mode") ~= "directory" then return {} end
-    local ok_dr, DocumentRegistry = pcall(require, "document/documentregistry")
     local ok_nb, NotBooks = pcall(require, "kinda/not_books")
     local files = {}
-    local function scan(dir, depth)
-        local ok, iter, state = pcall(lfs.dir, dir)
-        if not ok then return end
-        for name in iter, state do
-            if name:sub(1, 1) ~= "." then
-                local path = dir .. "/" .. name
-                local attr = lfs.attributes(path)
-                if attr and attr.mode == "file" then
-                    if (not ok_dr or DocumentRegistry:hasProvider(path))
-                            and not (ok_nb and NotBooks.hidden(path, name)) then
-                        files[#files + 1] = { file = path, mtime = attr.modification or 0 }
-                    end
-                elseif attr and attr.mode == "directory" and depth < 2 and not name:match("%.sdr$") then
-                    scan(path, depth + 1)
-                end
-            end
+    for __, b in ipairs(require("kinda/book_index").books()) do
+        local name = b.file:match("([^/]+)$") or b.file
+        if not (ok_nb and NotBooks.hidden(b.file, name)) then
+            files[#files + 1] = { file = b.file, mtime = b.mtime }
         end
     end
-    scan(home, 0)
     table.sort(files, function(a, b) return a.mtime > b.mtime end)
     return files
 end

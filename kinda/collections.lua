@@ -109,11 +109,15 @@ function M.show_collection(name, parent)
     return list
 end
 
-local function collection_menu(name, page)
+--- Hold menu for a collection. `page` needs :refresh(); `open` (optional)
+--- replaces "Open" (the Library opens a collection in its own grid).
+local function collection_menu(name, page, open)
     local Popup = require("kinda/popup")
     local rc = require("readcollection")
     Popup.show({
-        { text = _("Open"), run = function() M.show_collection(name, page) end },
+        { text = _("Open"), run = function()
+            if open then open(name) else M.show_collection(name, page) end
+        end },
         { text = _("Rename…"), show = name ~= rc.default_collection_name, run = function()
             require("kinda/list_page").ask(_("Rename collection"), name, _("Rename"), function(new)
                 if new == name then return end
@@ -222,5 +226,10 @@ function M.pick(file_or_files, on_done)
         end,
     }
 end
+
+-- for the Library's collection tiles (kinda/collection_tiles.lua)
+M.names = names
+M.menu = collection_menu
+M.new_collection = new_collection
 
 return M
