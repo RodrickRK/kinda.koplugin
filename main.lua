@@ -33,6 +33,10 @@ local function install_once()
     if not ok then logger.warn("Kinda: home folder guard not installed:", err) end
     ok, err = pcall(function() require("kinda/not_books").install() end)
     if not ok then logger.warn("Kinda: not-books filter not installed:", err) end
+    ok, err = pcall(function() require("kinda/library_folders").install() end)
+    if not ok then logger.warn("Kinda: library folders not installed:", err) end
+    ok, err = pcall(function() require("kinda/collection_tiles").install() end)
+    if not ok then logger.warn("Kinda: collection tiles not installed:", err) end
     ok, err = pcall(function() require("kinda/library_header").install() end)
     if not ok then logger.warn("Kinda: library header not installed:", err) end
     ok, err = pcall(function() require("kinda/home").install() end)
@@ -73,6 +77,7 @@ function Kinda:init()
     end
     -- The cover browser is loaded by now: make sure Library covers fill their tiles.
     if self.ui and not self.ui.document then
+        pcall(function() require("kinda/collection_tiles").ensure_hooks() end)
         local Covers = require("kinda/covers")
         local was = Covers.installed()
         local ok, err = pcall(Covers.install)
@@ -117,91 +122,11 @@ function Kinda:onNetworkConnected()
 end
 
 function Kinda:addToMainMenu(menu_items)
-    local function toggle(key, text, no_restart)
-        return {
-            text = text,
-            checked_func = function() return Settings.get(key) end,
-            callback = function()
-                Settings.toggle(key)
-                if not no_restart then UIManager:askForRestart() end
-            end,
-        }
-    end
     menu_items.kinda = {
         text = _("Kinda"),
         sorting_hint = "tools",
-        sub_item_table = {
-            {
-                text_func = function()
-                    local h = require("kinda/home_folder").get()
-                    return T(_("Home folder: %1"), h or _("not set"))
-                end,
-                keep_menu_open = true,
-                callback = function() require("kinda/home_folder").choose(require("kinda/home_folder").get()) end,
-                separator = true,
-            },
-            toggle("reader_gestures", _("Reader gestures (centre tap menu)")),
-            toggle("library_header", _("Library header (filter and sort)")),
-            toggle("home", _("Home screen")),
-            toggle("navbar", _("Bottom bar (Home, book cover, Library)")),
-            toggle("toolbar", _("Reading toolbar (centre tap)")),
-            toggle("store", _("Store (cart beside the search box)")),
-            toggle("store_zlibrary", _("Store: Z-Library"), true),
-            toggle("store_annas", _("Store: Anna's Archive"), true),
-            toggle("book_menu", _("Kindle-style menu when holding a book")),
-            toggle("library_flat", _("Library shows all books (no folders)")),
-            toggle("library_covers_fill", _("Library covers all the same size")),
-            toggle("hide_helper_files", _("Hide launcher scripts, JAILBROKEN.txt and crash reports"), true),
-            toggle("hide_dictionaries", _("Hide Kindle dictionaries from the Library"), true),
-            toggle("same_layout", _("Same layout for every book (unless you change one)")),
-            toggle("kindle_font", _("Kindle-like reading font (Bookerly if you add it, else Literata)")),
-            toggle("before_you_go", _("'Before you go' at the end of a book (rate, review, read next)")),
-            toggle("settings_page", _("Kindle-style Settings page")),
-            toggle("control_centre", _("Control centre (swipe down from the top)")),
-            toggle("control_centre_brightness", _("Control centre: brightness slider"), true),
-            toggle("lock_screen", _("Lock screen: time, date and quote (Kobo, Kindle)")),
-            toggle("lock_screen_clock", _("Lock screen: show clock (time at sleep)"), true),
-            {
-                text_func = function()
-                    local names = { standard = _("Standard"), large = _("Large"), xlarge = _("Extra large") }
-                    return T(_("Interface size: %1"), names[Settings.get("ui_size")] or _("Large"))
-                end,
-                sub_item_table = (function()
-                    local t = {}
-                    for _, s in ipairs({ { "standard", _("Standard") }, { "large", _("Large") }, { "xlarge", _("Extra large") } }) do
-                        t[#t + 1] = {
-                            text = s[2],
-                            radio = true,
-                            checked_func = function() return Settings.get("ui_size") == s[1] end,
-                            callback = function() Settings.set("ui_size", s[1]) end,
-                        }
-                    end
-                    return t
-                end)(),
-            },
-            {
-                text = _("Z-Library account…"),
-                enabled_func = function()
-                    return Settings.get("store") and Settings.get("store_zlibrary")
-                end,
-                callback = function() require("kinda/store/zlibrary_account").show() end,
-            },
-            {
-                text = _("Goodreads…"),
-                callback = function() require("kinda/goodreads").show() end,
-            },
-            {
-                text = _("Preview lock screen"),
-                callback = function() require("kinda/lock_screen").preview() end,
-            },
-            toggle("auto_update_check", _("Check for updates automatically on Wi-Fi"), true),
-            {
-                text_func = function()
-                    return T(_("Check for updates (version %1)"), require("kinda/updater").current_version())
-                end,
-                callback = function() require("kinda/updater").check() end,
-            },
-        },
+        -- built when opened, so it always matches kinda/menu_items.lua
+        sub_item_table_func = function() return require("kinda/menu_items").tools_menu() end,
     }
 end
 

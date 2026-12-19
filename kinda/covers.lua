@@ -82,6 +82,8 @@ local function fill(item)
     }
 end
 
+M.find_item_class = find_item_class
+
 local installed = false
 function M.installed() return installed end
 

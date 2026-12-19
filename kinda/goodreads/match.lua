@@ -2,32 +2,13 @@
 --   1. same ISBN (from the book's own metadata)
 --   2. same title and author, ignoring case, punctuation, accents, subtitles
 --      and Goodreads' "(Series, #1)" suffix
-local lfs = require("libs/libkoreader-lfs")
 
 local M = {}
 
--- every book file under the home folder (any depth)
+-- every book file under the library folders (home + extra, any depth)
 function M.library_files()
-    local home = G_reader_settings:readSetting("home_dir")
-    if not home or lfs.attributes(home, "mode") ~= "directory" then return {} end
-    local ok_dr, DocumentRegistry = pcall(require, "document/documentregistry")
     local files = {}
-    local function scan(dir, depth)
-        local ok, iter, state = pcall(lfs.dir, dir)
-        if not ok then return end
-        for name in iter, state do
-            if name:sub(1, 1) ~= "." then
-                local p = dir .. "/" .. name
-                local mode = lfs.attributes(p, "mode")
-                if mode == "file" then
-                    if not ok_dr or DocumentRegistry:hasProvider(p) then files[#files + 1] = p end
-                elseif mode == "directory" and depth < 8 and not name:match("%.sdr$") then
-                    scan(p, depth + 1)
-                end
-            end
-        end
-    end
-    scan(home, 0)
+    for __, b in ipairs(require("kinda/book_index").books()) do files[#files + 1] = b.file end
     return files
 end
 
@@ -52,6 +33,8 @@ local function norm(s)
     s = s:gsub("[^%w%s]", " "):gsub("%s+", " ")
     return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
+
+M.norm = norm
 
 --- A title's matching key: no "(Series, #1)", no subtitle, no leading "the/a/an".
 function M.title_key(title)

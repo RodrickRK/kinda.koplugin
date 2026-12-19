@@ -119,12 +119,28 @@ function M.set(path)
     if fm and fm.file_chooser then pcall(fm.file_chooser.changeToPath, fm.file_chooser, path) end
     pcall(function() require("kinda/home").refresh() end)
     UIManager:show(require("ui/widget/infomessage"):new{
-        text = T(_("Home folder set to\n%1\n\nChange it any time: Tools → Kinda → Home folder."), path),
+        text = T(_("Home folder set to\n%1\n\nChange it any time: Settings → Home and Library → Library folders."), path),
         timeout = 4,
     })
 end
 
-function M.choose(start)
+--- on_done (optional) runs after a folder is chosen.
+function M.choose(start, on_done)
+    local Device = require("device")
+    local root = strip_slash(Device.home_dir)
+    local picked = require("kinda/folder_picker").pick{
+        start = (is_dir(root) and root ~= "/") and root or "/",
+        title = _("Choose your home folder"),
+        use_text = _("Use “%1” as home"),
+        on_pick = function(path)
+            if path == "/" then return false, _("Please pick the folder your books are in, not the top of the device.") end
+            M.set(path)
+            if on_done then UIManager:nextTick(on_done) end
+            return true
+        end,
+    }
+    if picked then return end
+    -- fallback: KOReader's picker
     local PathChooser = require("ui/widget/pathchooser")
     UIManager:show(PathChooser:new{
         select_directory = true,

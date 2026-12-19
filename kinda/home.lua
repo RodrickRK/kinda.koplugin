@@ -60,6 +60,8 @@ local function book_menu(file)
 end
 
 local function open_library(collate)
+    -- "Your library" always lands on the books (ALL), not on Collections
+    pcall(function() require("kinda/collection_tiles").leave() end)
     if collate then
         G_reader_settings:saveSetting("collate", collate)
         local f = fm()
@@ -84,6 +86,7 @@ local function open_up_next(files)
 end
 
 local function search()
+    if require("kinda/search").show() then return end
     local f = fm()
     if f and f.filesearcher and f.filesearcher.onShowFileSearch then
         f.filesearcher:onShowFileSearch()
@@ -91,14 +94,16 @@ local function search()
 end
 
 -- ---------------------------------------------------------------- data
--- YOUR LIBRARY shows books from the home folder only. Reading history also
--- holds things like KOReader's Quickstart Guide (koreader/help/), which isn't
--- one of your books.
+-- YOUR LIBRARY shows books from the library folders only (home + extra).
+-- Reading history also holds things like KOReader's Quickstart Guide
+-- (koreader/help/), which isn't one of your books.
 local function in_home(f)
-    local home = G_reader_settings:readSetting("home_dir")
-    if not home or home == "" then return true end
-    home = home:gsub("/+$", "")
-    return f:sub(1, #home + 1) == home .. "/"
+    local roots = require("kinda/library_folders").roots()
+    if #roots == 0 then return true end
+    for _, root in ipairs(roots) do
+        if f:sub(1, #root + 1) == root .. "/" then return true end
+    end
+    return false
 end
 
 local function gather()
@@ -195,7 +200,7 @@ function Home:layout()
     self.f_author = face("NotoSerif-Italic.ttf", 13)
     self.f_badge = Font:getFace("cfont", 10)
 
-    local recent, up_next, new_row = gather()
+    local recent, up_next, new_row = require("kinda/book_index").timed("home", gather)
     local regions = {}
     local function region(rect, tap, hold) regions[#regions + 1] = { rect = rect, tap = tap, hold = hold } end
     local function opener(f) return function() open_book(f) end end
