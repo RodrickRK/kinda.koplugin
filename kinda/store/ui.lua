@@ -95,7 +95,7 @@ local function add_to_up_next(file)
         if not RC.coll[name] then RC:addCollection(name) end
         file = require("ffi/util").realpath(file) or file
         RC:addItem(file, name)
-        RC:write({ [name] = true })
+        require("kinda/compat").write_collections(RC)
     end)
     if not ok then logger.warn("Kinda store: up next:", err) end
     UIManager:show(InfoMessage:new{ text = ok and _("Added to Up next.") or _("Couldn't add it to Up next."), timeout = 2 })
@@ -109,7 +109,7 @@ local function read_now(file)
     if ReaderUI.instance then
         ReaderUI.instance:switchDocument(file)
     else
-        require("apps/filemanager/filemanagerutil").openFile(FM.instance, file)
+        require("kinda/compat").open_file(FM.instance, file)
     end
 end
 
@@ -352,8 +352,9 @@ function Store:open_source(src)
             self:push{ kind = "front", title = src.title, items = {}, error = err or _("Couldn't open this catalogue.") }
             return
         end
-        if #page.items > 0 then
+        if #page.items > 0 or page.can_search == true then
             -- remember it only once it has loaded, so a broken catalogue isn't reopened next time
+            -- (a catalogue that only searches has no items but works)
             G_reader_settings:saveSetting("kinda_store_source", src.id)
         else
             page.error = _("This catalogue didn't answer. It may be down, or need a login (tap the title, then Edit). Try again later or pick another catalogue.")

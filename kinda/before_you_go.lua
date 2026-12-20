@@ -58,9 +58,18 @@ function Page:init()
 end
 
 function Page:summary()
-    local s = self.ui.doc_settings:readSetting("summary")
-    if not s then s = {}; self.ui.doc_settings:saveSetting("summary", s) end
+    -- KOReader 2024.07 keeps its own copy (status.summary) and saves it over
+    -- the book's: use that same table so both stay in step
+    local st = self.ui.status
+    local s = type(st and st.summary) == "table" and st.summary or self.ui.doc_settings:readSetting("summary")
+    if not s then s = {} end
+    self.ui.doc_settings:saveSetting("summary", s)
     return s
+end
+
+-- ReaderStatus:markBook (KOReader 2024.11 and later), onMarkBook before that
+local function mark_fn(status)
+    return status and (status.markBook or status.onMarkBook)
 end
 
 -- the first Up next book that isn't this one and isn't finished
@@ -244,8 +253,9 @@ end
 
 function Page:toggle_finished()
     self:summary() -- KOReader's markBook expects a summary to exist
-    if self.ui.status and self.ui.status.markBook then
-        self.ui.status:markBook()
+    local mark = mark_fn(self.ui.status)
+    if mark then
+        mark(self.ui.status)
     else
         local s = self:summary()
         s.status = s.status == "complete" and "reading" or "complete"
@@ -261,7 +271,7 @@ function Page:read_next()
     local file, ui = self.next_file, self.ui
     self:close()
     UIManager:nextTick(function()
-        require("apps/filemanager/filemanagerutil").openFile(ui, file)
+        require("kinda/compat").open_file(ui, file)
     end)
 end
 
@@ -306,7 +316,7 @@ function M.show(ui)
     return true
 end
 
-local KNOWN_ACTIONS = { ["pop-up"] = true, book_status = true, next_file = true, goto_beginning = true,
+local KNOWN_ACTIONS = { nothing = true, ["pop-up"] = true, book_status = true, next_file = true, goto_beginning = true,
     file_browser = true, mark_read = true, book_status_file_browser = true, delete_file = true }
 
 --- Replace KOReader's end-of-book pop-up (only when that's KOReader's chosen action).
@@ -325,7 +335,7 @@ function M.install()
             local top = UIManager:getTopmostVisibleWidget() or {}
             if top.name == "kinda_before_you_go" then return true end
             if not quick then
-                if G_reader_settings:isTrue("end_document_auto_mark") then pcall(self.markBook, self, true) end
+                if G_reader_settings:isTrue("end_document_auto_mark") then pcall(mark_fn(self), self, true) end
                 if M.show(self.ui) then return true end
             end
         end

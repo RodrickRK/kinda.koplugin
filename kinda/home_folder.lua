@@ -40,8 +40,12 @@ local installed = false
 function M.install()
     if installed then return end
     local ok, FileChooser = pcall(require, "ui/widget/filechooser")
-    if not (ok and FileChooser and FileChooser.getList and FileChooser.getPathList) then return end
+    if not (ok and FileChooser and FileChooser.getList) then return end
     installed = true
+    if not FileChooser.getPathList then
+        -- KOReader before 2026.07: no flat view of its own, Kinda's stands in
+        return require("kinda/flat_view").install()
+    end
     local Settings = require("kinda/settings")
     local data_dir = strip_slash(require("datastorage"):getDataDir())
 

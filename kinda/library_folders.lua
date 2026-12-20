@@ -235,8 +235,11 @@ function M.install()
         if #extras == 0 then return dirs, files, readable end
         for __, root in ipairs(extras) do
             if FileChooser.show_flat_view then
-                local ok2, err = pcall(self.getPathList, self, root, collate, dirs, files)
-                if not ok2 then logger.warn("Kinda library folder:", root, err) end
+                -- (older KOReader: kinda/flat_view.lua already listed these books)
+                if self.getPathList then
+                    local ok2, err = pcall(self.getPathList, self, root, collate, dirs, files)
+                    if not ok2 then logger.warn("Kinda library folder:", root, err) end
+                end
             else
                 local item = true
                 if collate then
@@ -272,10 +275,15 @@ function M.install()
         FileSearcher.getList = function(self, ...)
             local dirs, files, n = orig_search(self, ...)
             local home = require("kinda/home_folder").get()
-            local base = FileSearcher.search_path
+            -- newer KOReader keeps the folder in FileSearcher.search_path, older in self.path
+            local on_class = FileSearcher.search_path ~= nil
+            local base = FileSearcher.search_path or self.path
             if not (home and base and strip_slash(base) == home) then return dirs, files, n end
+            local function set_base(p)
+                if on_class then FileSearcher.search_path = p else self.path = p end
+            end
             for __, root in ipairs(M.extra()) do
-                FileSearcher.search_path = root
+                set_base(root)
                 local ok2, d2, f2, n2 = pcall(orig_search, self, ...)
                 if ok2 then
                     for __, v in ipairs(d2 or {}) do dirs[#dirs + 1] = v end
@@ -283,7 +291,7 @@ function M.install()
                     n = (n or 0) + (n2 or 0)
                 end
             end
-            FileSearcher.search_path = base
+            set_base(base)
             return dirs, files, n
         end
     end

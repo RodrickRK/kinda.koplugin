@@ -233,7 +233,7 @@ function StatsScreen:init()
     if Device:hasKeys() then self.key_events = { Close = { { Device.input.group.Back } } } end
 
     local st = active_statistics_plugin()
-    self.can_full_stats = st ~= nil and type(st.onShowReaderStatistics) == "function"
+    self.can_full_stats = st ~= nil and type(st.onShowReaderProgress) == "function"
 end
 
 local function draw_text(bb, str, f, x, y, max_w, bold, color)
@@ -408,8 +408,9 @@ function StatsScreen:onTap(_, ges)
             self:close()
             UIManager:nextTick(function()
                 local st = active_statistics_plugin()
-                if st and type(st.onShowReaderStatistics) == "function" then
-                    pcall(st.onShowReaderStatistics, st)
+                -- KOReader's "Reading progress" page: all books, all days
+                if st and type(st.onShowReaderProgress) == "function" then
+                    pcall(st.onShowReaderProgress, st)
                 end
             end)
         end

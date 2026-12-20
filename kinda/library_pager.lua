@@ -75,7 +75,7 @@ function M.install()
     local orig_init = FileChooser.init
     FileChooser.init = function(self, ...)
         local r = orig_init(self, ...)
-        if self.name == "filemanager" and require("kinda/settings").get("library_header") then
+        if require("kinda/not_books").is_library(self) and require("kinda/settings").get("library_header") then
             local ok, err = pcall(replace, self)
             if not ok then require("logger").warn("Kinda: pager not replaced:", err) end
         end

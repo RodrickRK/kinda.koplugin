@@ -20,6 +20,14 @@ local function RC()
     return rc
 end
 
+--- Does this KOReader have several collections (2024.07 and later)? Before
+--- that it had only Favorites, and Kinda leaves collections to KOReader.
+function M.supported()
+    local ok, rc = pcall(require, "readcollection")
+    return ok and type(rc) == "table" and type(rc.addCollection) == "function"
+        and type(rc.getOrderedCollection) == "function" and type(rc.addItemsMultiple) == "function"
+end
+
 function M.display_name(name)
     local rc = require("readcollection")
     return name == rc.default_collection_name and _("Favorites") or name
@@ -28,10 +36,17 @@ end
 local function names()
     local rc = RC()
     local list = {}
-    for name in pairs(rc.coll) do list[#list + 1] = name end
+    for name in pairs(rc.coll or {}) do list[#list + 1] = name end
+    -- the collections' order: coll_settings[name].order since KOReader 2025.04,
+    -- coll_order[name] in 2024.07–2024.11, nothing before that
+    local function order(name)
+        local s = type(rc.coll_settings) == "table" and rc.coll_settings[name]
+        if type(s) == "table" and tonumber(s.order) then return tonumber(s.order) end
+        local o = type(rc.coll_order) == "table" and rc.coll_order[name]
+        return tonumber(o) or 0
+    end
     table.sort(list, function(a, b)
-        local oa = rc.coll_settings[a] and rc.coll_settings[a].order or 0
-        local ob = rc.coll_settings[b] and rc.coll_settings[b].order or 0
+        local oa, ob = order(a), order(b)
         if oa ~= ob then return oa < ob end
         return a < b
     end)
@@ -71,7 +86,7 @@ local function new_collection(on_done)
         end
         local rc = RC()
         rc:addCollection(name)
-        rc:write({ [name] = true }) -- save first: a refresh re-reads the file
+        require("kinda/compat").write_collections(rc) -- save first: a refresh re-reads the file
         if on_done then on_done(name, rc) end
     end)
 end
@@ -79,7 +94,7 @@ end
 local function open_book(file)
     local FileManager = require("apps/filemanager/filemanager")
     pcall(function() require("kinda/home").close() end)
-    require("apps/filemanager/filemanagerutil").openFile(FileManager.instance, file)
+    require("kinda/compat").open_file(FileManager.instance, file)
 end
 
 --- One collection's books.
@@ -128,7 +143,7 @@ local function collection_menu(name, page, open)
                 end
                 local r = RC()
                 r:renameCollection(name, new)
-                r:write({ [new] = true })
+                require("kinda/compat").write_collections(r)
                 page:refresh()
             end)
         end },
@@ -150,6 +165,7 @@ end
 
 --- All collections.
 function M.show_list()
+    if not M.supported() then return nil end -- KOReader's own list instead
     return require("kinda/list_page").show{
         title = _("Collections"),
         empty = _("No collections yet. Tap + to make one."),
@@ -174,6 +190,7 @@ end
 --- Pick collections for a book (a path) or for several books (a set of paths).
 --- on_done() runs when the picker closes.
 function M.pick(file_or_files, on_done)
+    if not M.supported() then return nil end -- KOReader's own picker instead
     local files = type(file_or_files) == "string" and { [file_or_files] = true } or file_or_files
     local function in_all(name)
         local rc = RC()
@@ -204,7 +221,7 @@ function M.pick(file_or_files, on_done)
                         else
                             rc:addItemsMultiple(files, { [name] = true })
                         end
-                        rc:write({ [name] = true })
+                        require("kinda/compat").write_collections(rc)
                         changed = true
                         page:refresh()
                     end,
@@ -215,7 +232,7 @@ function M.pick(file_or_files, on_done)
         on_add = function(page)
             new_collection(function(name, rc)
                 rc:addItemsMultiple(files, { [name] = true })
-                rc:write({ [name] = true })
+                require("kinda/compat").write_collections(rc)
                 changed = true
                 page:refresh()
             end)

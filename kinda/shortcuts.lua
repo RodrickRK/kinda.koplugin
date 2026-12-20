@@ -56,6 +56,28 @@ local function rows()
     return list
 end
 
+-- KOReader before 2025 has no _addShortcut/_delShortcut: edit the table directly
+local function add_shortcut(fs, folder, name)
+    if fs._addShortcut then return fs:_addShortcut(folder, nil, name) end
+    fs.folder_shortcuts[folder] = { text = name, time = os.time() }
+end
+
+local function del_shortcut(fs, folder, provider)
+    if fs._delShortcut then return fs:_delShortcut(folder, provider) end
+    if fs.removeShortcut then return fs:removeShortcut(folder) end
+    fs.folder_shortcuts[folder] = nil
+end
+
+-- Copy/move the selected books into `folder`. The folder argument only exists
+-- since KOReader 2025; before, the dialog pastes into the Library's current folder.
+local function copy_move_here(f, folder)
+    local info = debug.getinfo(f.showCopyMoveSelectedFilesDialog, "u")
+    if not (info and info.nparams and info.nparams >= 3) and f.file_chooser then
+        f.file_chooser:changeToPath(folder)
+    end
+    f:showCopyMoveSelectedFilesDialog(function() end, folder)
+end
+
 local function add(folder, page)
     local fs = module()
     if not fs then return end
@@ -66,7 +88,7 @@ local function add(folder, page)
         return
     end
     require("kinda/list_page").ask(_("Shortcut name"), folder:match("([^/]+)$") or folder, _("Add"), function(name)
-        fs:_addShortcut(folder, nil, name)
+        add_shortcut(fs, folder, name)
         saved(fs)
         if page then page:refresh() end
     end, folder)
@@ -89,7 +111,7 @@ function M.menu(row, page)
             end, row.folder)
         end },
         { text = _("Remove shortcut"), run = function()
-            fs:_delShortcut(row.folder, row.provider)
+            del_shortcut(fs, row.folder, row.provider)
             saved(fs)
             page:refresh()
         end },
@@ -100,12 +122,12 @@ function M.menu(row, page)
         { text = _("Move selected books here"), show = n > 0, more = f.clipboard == nil, run = function()
             page:close()
             f.cutfile = true
-            f:showCopyMoveSelectedFilesDialog(function() end, row.folder)
+            copy_move_here(f, row.folder)
         end },
         { text = _("Copy selected books here"), show = n > 0, run = function()
             page:close()
             f.cutfile = false
-            f:showCopyMoveSelectedFilesDialog(function() end, row.folder)
+            copy_move_here(f, row.folder)
         end },
     }, { title = row.title })
 end
