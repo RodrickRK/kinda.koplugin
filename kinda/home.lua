@@ -324,6 +324,8 @@ function Home:onCloseWidget()
     free_infos(self.infos)
     self.infos = {}
     if self.clock_task then UIManager:unschedule(self.clock_task) end
+    -- Opening a book (or anything else that closes Home) stops the fill.
+    require("kinda/home_fill").stop()
     if current == self then current = nil end
 end
 
@@ -463,6 +465,20 @@ function M.show()
     end
     UIManager:scheduleIn(60 - (os.time() % 60), tick)
     current.clock_task = tick
+    -- Books Home has never seen in the Library have no cover or title on file:
+    -- read just those in the background and redraw once (M.refresh doesn't
+    -- come back here, so the redraw can't start another fill).
+    local files, w, h = {}, 0, 0
+    for _, c in ipairs(current.covers or {}) do
+        files[#files + 1] = c.file
+        w, h = math.max(w, c.rect.w), math.max(h, c.rect.h)
+    end
+    for _, it in ipairs(current.list or {}) do files[#files + 1] = it.file end
+    if w > 0 then
+        local ok, err = pcall(require("kinda/home_fill").start, files,
+            { max_cover_w = w, max_cover_h = h }, M.refresh)
+        if not ok then require("logger").warn("Kinda Home: fill failed:", err) end
+    end
     return current
 end
 
