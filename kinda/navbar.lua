@@ -53,7 +53,7 @@ local function open_current()
     if not file then return end
     local home = require("kinda/home")
     if home.is_shown() then home.close() end
-    require("apps/filemanager/filemanagerutil").openFile(fm(), file)
+    require("kinda/compat").open_file(fm(), file)
 end
 
 -- ---------------------------------------------------------------- layout
@@ -213,7 +213,14 @@ Bar.onTapCover = Bar.onTapBar
 local function inject(fmi)
     local frame = fmi and fmi[1]
     local fc = fmi and fmi.file_chooser
-    if not (frame and fc) or frame[1] ~= fc then
+    -- 2024.11 and later: frame[1] is the list; 2024.07: a VerticalGroup{ title bar, list }
+    local parent, idx
+    if frame and fc and frame[1] == fc then
+        parent, idx = frame, 1
+    elseif frame and fc and type(frame[1]) == "table" and #frame[1] > 0 and frame[1][#frame[1]] == fc then
+        parent, idx = frame[1], #frame[1]
+    end
+    if not parent then
         logger.warn("Kinda: navbar not added: unexpected Library layout",
             tostring(frame and frame[1] and (frame[1].name or frame[1].widget_name)))
         return
@@ -226,7 +233,8 @@ local function inject(fmi)
         if bar:handleEvent(ev) then return true end
         return fc:handleEvent(ev) and true or false
     end
-    frame[1] = group
+    parent[idx] = group
+    if parent ~= frame and parent.resetLayout then parent:resetLayout() end
     fmi._kinda_navbar = bar
 end
 
@@ -235,12 +243,13 @@ function M.install()
     -- The file list is created shorter, leaving room for the bar
     -- (so KOReader lays out its rows and page buttons to fit).
     local FileChooser = require("ui/widget/filechooser")
-    local pending_height
+    local pending_reserve
     local orig_init = FileChooser.init
     FileChooser.init = function(self, ...)
-        if pending_height and self.name == "filemanager" then
-            self.height = pending_height
-            pending_height = nil
+        if pending_reserve and require("kinda/not_books").is_library(self) then
+            -- less than KOReader gave it (2024.07 already leaves out its title bar)
+            self.height = (self.height or Screen:getHeight()) - pending_reserve
+            pending_reserve = nil
         end
         return orig_init(self, ...)
     end
@@ -249,10 +258,10 @@ function M.install()
     FileManager.setupLayout = function(self, ...)
         if M.enabled() then
             local L = layout(Screen:getWidth())
-            pending_height = Screen:getHeight() - M.height() - (L.file and L.overflow or 0)
+            pending_reserve = M.height() + (L.file and L.overflow or 0)
         end
         local r = orig(self, ...)
-        pending_height = nil
+        pending_reserve = nil
         if M.enabled() then
             local ok, err = pcall(inject, self)
             if not ok then logger.warn("Kinda: navbar not added:", err) end

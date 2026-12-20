@@ -94,6 +94,7 @@ M.defs = {
     book_menu = function() return toggle("book_menu", _("Kindle-style menu when holding a book")) end,
     library_flat = function() return toggle("library_flat", _("Show every book (no folders)")) end,
     library_collections_in_all = function()
+        if not require("kinda/collections").supported() then return nil end -- KOReader before 2024.07
         return toggle("library_collections_in_all", _("Show collections in ALL"), true)
     end,
     library_covers_fill = function() return toggle("library_covers_fill", _("Covers all the same size")) end,

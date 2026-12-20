@@ -61,16 +61,15 @@ local function toggle_up_next(file)
     else
         RC:addItem(real, UP_NEXT)
     end
-    RC:write({ [UP_NEXT] = true })
+    require("kinda/compat").write_collections(RC)
 end
 
 local function set_status(file, status)
     local DocSettings = require("docsettings")
-    local filemanagerutil = require("apps/filemanager/filemanagerutil")
     local ds = DocSettings:open(file)
     local summary = ds:readSetting("summary") or {}
     summary.status = status
-    filemanagerutil.saveSummary(ds, summary)
+    require("kinda/compat").save_summary(ds, summary)
     local ok, BookList = pcall(require, "ui/widget/booklist")
     if ok and BookList.setBookInfoCacheProperty then BookList.setBookInfoCacheProperty(file, "status", status) end
 end
@@ -86,7 +85,7 @@ local function items_for(file, opts)
         { text = _("Read"), run = function()
             if opts.on_open then opts.on_open(file) else
                 pcall(function() require("kinda/home").close() end)
-                require("apps/filemanager/filemanagerutil").openFile(f, file)
+                require("kinda/compat").open_file(f, file)
             end
         end },
         { text = in_up_next(file) and _("Remove from Up next") or _("Add to Up next"),
@@ -216,7 +215,7 @@ function M.add_up_next(files)
     local RC = require("readcollection")
     if not RC.coll[UP_NEXT] then RC:addCollection(UP_NEXT) end
     RC:addItemsMultiple(files, { [UP_NEXT] = true })
-    RC:write({ [UP_NEXT] = true })
+    require("kinda/compat").write_collections(RC)
 end
 
 --- Show the menu for a book.

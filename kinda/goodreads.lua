@@ -146,7 +146,6 @@ end
 
 local function apply(p)
     local DocSettings = require("docsettings")
-    local filemanagerutil = require("apps/filemanager/filemanagerutil")
     local okBL, BookList = pcall(require, "ui/widget/booklist")
     -- one summary update per book
     local changes = {}
@@ -160,7 +159,7 @@ local function apply(p)
             local ds = DocSettings:open(file)
             local summary = ds:readSetting("summary") or {}
             for k, v in pairs(c) do summary[k] = v end
-            filemanagerutil.saveSummary(ds, summary)
+            require("kinda/compat").save_summary(ds, summary)
             if c.status and okBL and BookList.setBookInfoCacheProperty then
                 BookList.setBookInfoCacheProperty(file, "status", c.status)
             end
@@ -182,7 +181,7 @@ local function apply(p)
         RC:addItemsMultiple({ [s.book.file] = true }, { [s.shelf] = true })
         touched[s.shelf] = true
     end
-    if next(touched) then RC:write(touched) end
+    if next(touched) then require("kinda/compat").write_collections(RC) end
     local fm = require("apps/filemanager/filemanager").instance
     if fm and fm.file_chooser then pcall(fm.file_chooser.refreshPath, fm.file_chooser) end
     pcall(function() require("kinda/home").refresh() end)

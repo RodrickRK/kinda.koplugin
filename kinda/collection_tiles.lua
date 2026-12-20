@@ -83,7 +83,9 @@ local function set_view(v)
     refresh(had ~= (view ~= nil))
 end
 
-function M.show_list() set_view({ kind = "list" }) end
+function M.show_list()
+    if Colls().supported() then set_view({ kind = "list" }) end
+end
 function M.open(name) set_view({ kind = "one", name = name }) end
 
 --- ✕: one collection → all collections → books.
@@ -134,6 +136,27 @@ local function tile_items()
         }
     end
     return items
+end
+
+-- The tiles, or nil if they can't be built (an unexpected KOReader version):
+-- never let them break the Library, which opens at startup.
+local warned = false
+local pending_tiles = nil -- built by getList, used by genItemTable
+local function safe_tile_items()
+    if not Colls().supported() then return nil end
+    local ok, res = pcall(tile_items)
+    if ok then return res end
+    logger.warn("Kinda collection tiles:", res)
+    if not warned then
+        warned = true
+        UIManager:nextTick(function()
+            UIManager:show(require("ui/widget/infomessage"):new{
+                text = _("Kinda couldn't show your collections here. Showing all books instead."),
+                timeout = 4,
+            })
+        end)
+    end
+    return nil
 end
 
 local function in_library_home(chooser, path)
@@ -283,9 +306,26 @@ local function hook_tiles()
     Item._kinda_collection_tiles = true
     local orig_update = Item.update
     Item.update = function(self, ...)
-        local r = orig_update(self, ...)
         local e = self.entry
-        if e and e.kinda_collection and self._underline_container then
+        if not (e and e.kinda_collection) then return orig_update(self, ...) end
+        -- a user patch (folder covers…) may fail on our made-up path: our tile still shows
+        local ok_u, r = pcall(orig_update, self, ...)
+        if not ok_u then
+            logger.warn("Kinda collection tile: cover grid update failed:", r)
+            r = nil
+            self.is_directory = true -- so the cover grid doesn't look for a book cover
+            if not self._underline_container then
+                local Geom = require("ui/geometry")
+                local UnderlineContainer = require("ui/widget/container/underlinecontainer")
+                self.underline_h = self.underline_h or 1
+                self._underline_container = UnderlineContainer:new{
+                    vertical_align = "top", padding = 0, linesize = self.underline_h,
+                    dimen = Geom:new{ x = 0, y = 0, w = self.width, h = self.height },
+                }
+                self[1] = self._underline_container
+            end
+        end
+        if self._underline_container then
             local ok2, err = pcall(function()
                 local old = self._underline_container[1]
                 self._underline_container[1] = tile_class():new{
@@ -313,9 +353,20 @@ function M.install()
     local orig_list = FileChooser.getList
     FileChooser.getList = function(self, path, collate)
         if not (view and in_library_home(self, path)) then return orig_list(self, path, collate) end
-        if view.kind == "list" then return {}, {}, true end
+        if view.kind == "list" then
+            pending_tiles = safe_tile_items()
+            if pending_tiles then return {}, {}, true end
+            view = nil -- can't show them: back to the books
+            return orig_list(self, path, collate)
+        end
+        local ok_f, in_coll = pcall(existing_files, view.name)
+        if not ok_f then
+            logger.warn("Kinda collection books:", in_coll)
+            view = nil
+            return orig_list(self, path, collate)
+        end
         local files = {}
-        for __, f in ipairs(existing_files(view.name)) do
+        for __, f in ipairs(in_coll) do
             local dir, name = f:match("^(.*)/([^/]+)$")
             if name and self:show_file(name, f) then
                 local item = true
@@ -330,7 +381,11 @@ function M.install()
     FileChooser.genItemTable = function(self, dirs, files, path)
         local items = orig_gen(self, dirs, files, path)
         if not in_library_home(self, path) then return items end
-        if view and view.kind == "list" then return tile_items() end
+        if view and view.kind == "list" then
+            local tiles = pending_tiles or safe_tile_items() or {}
+            pending_tiles = nil
+            return tiles
+        end
         if view and view.kind == "one" then
             local out = {}
             for __, it in ipairs(items) do if not it.is_go_up then out[#out + 1] = it end end
@@ -344,8 +399,8 @@ function M.install()
             return out
         end
         -- ALL with "Show collections in ALL": tiles above the books
-        if Settings.get("library_collections_in_all") and not status_filter_on() then
-            local tiles = tile_items()
+        if Settings.get("library_collections_in_all") and not status_filter_on() and Colls().supported() then
+            local tiles = safe_tile_items() or {}
             local at = 1
             while items[at] and (items[at].is_go_up or items[at].path == (path or "") .. "/.") do at = at + 1 end
             for i = #tiles, 1, -1 do table.insert(items, at, tiles[i]) end

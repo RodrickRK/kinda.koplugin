@@ -314,6 +314,7 @@ function ListPage:updateItems()
     UIManager:setDirty(self, "ui")
 end
 function ListPage:closeMenu() M.close_all() end
+function ListPage:onClose() M.close_all(); return true end
 function ListPage:backToUpperMenu() self:close() end
 function ListPage:onInput(input)
     InputContainer.onInput(self, input)
@@ -456,7 +457,13 @@ function ListPage:onTap(_, ges)
     end
     local callback = item.callback_func and item.callback_func() or item.callback
     if callback then
-        callback(self)
+        -- a KOReader entry that expects more of its menu than this page has
+        -- must not take KOReader down
+        local ok, err = pcall(callback, self)
+        if not ok then
+            logger.warn("Kinda settings: entry failed:", err)
+            return true
+        end
         if item.checked or item.checked_func then
             if not (item.check_callback_updates_menu or item.check_callback_closes_menu) then self:updateItems() end
         elseif not item.keep_menu_open then
@@ -504,7 +511,15 @@ function ListPage:close()
 end
 
 function M.open_list(title, items, parent_item)
-    local page = ListPage:new{ title = title, item_table = items, parent_item = parent_item }
+    -- the menus above this one, as KOReader's TouchMenu keeps them (Profiles reads it)
+    local up = open_pages[#open_pages]
+    local stack = {}
+    if up then
+        for __, t in ipairs(up.item_table_stack or {}) do stack[#stack + 1] = t end
+        stack[#stack + 1] = up.item_table
+    end
+    local page = ListPage:new{ title = title, item_table = items, parent_item = parent_item,
+        item_table_stack = stack }
     open_pages[#open_pages + 1] = page
     UIManager:show(page, "ui")
 end

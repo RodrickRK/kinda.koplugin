@@ -111,8 +111,54 @@ local function fetch(url, sink_file)
     return nil, err
 end
 
+-- Unpack the release's kinda.koplugin/ folder into `staging`.
+-- ffi/archiver only exists since KOReader 2025.10; before, use unzip
+-- (KOReader's own archive viewer did the same).
+local function unpack_zip(zip_path, staging)
+    local ok, Archiver = pcall(require, "ffi/archiver")
+    if ok and type(Archiver) == "table" and Archiver.Reader then
+        local reader = Archiver.Reader:new()
+        if not reader:open(zip_path) then return false, "can't open the download" end
+        local list = {}
+        for entry in reader:iterate() do
+            list[#list + 1] = { path = entry.path, mode = entry.mode }
+        end
+        local files = 0
+        for _, entry in ipairs(list) do
+            local rel = entry.path:match("^kinda%.koplugin/(.*)$")
+            if rel and rel ~= "" and not rel:find("%.%.") then
+                local dest = staging .. "/" .. rel:gsub("/$", "")
+                if entry.mode == "directory" then
+                    require("util").makePath(dest)
+                elseif entry.mode == "file" then
+                    require("util").makePath(dest:match("^(.*)/[^/]+$"))
+                    if not reader:extractToPath(entry.path, dest) then
+                        reader:close()
+                        return false, "can't unpack " .. rel
+                    end
+                    files = files + 1
+                end
+            end
+        end
+        reader:close()
+        if files == 0 then return false, "the download isn't a Kinda release" end
+        return true
+    end
+    local lfs = require("libs/libkoreader-lfs")
+    local ffiutil = require("ffi/util")
+    local tmp = staging .. ".unzip"
+    if lfs.attributes(tmp, "mode") then ffiutil.purgeDir(tmp) end
+    require("util").makePath(tmp)
+    local function q(p) return "'" .. p:gsub("'", "'\\''") .. "'" end
+    local rc = os.execute("unzip -qqo " .. q(zip_path) .. " -d " .. q(tmp))
+    local moved = (rc == 0 or rc == true) and lfs.attributes(tmp .. "/kinda.koplugin", "mode") == "directory"
+        and os.rename(tmp .. "/kinda.koplugin", staging)
+    pcall(ffiutil.purgeDir, tmp)
+    if not moved then return false, "can't unpack the download" end
+    return true
+end
+
 local function install(zip_path)
-    local Archiver = require("ffi/archiver")
     local lfs = require("libs/libkoreader-lfs")
     local ffiutil = require("ffi/util")
     local dir = plugin_dir()
@@ -121,31 +167,12 @@ local function install(zip_path)
     local staging = parent .. "/kinda.koplugin.new"
     if lfs.attributes(staging, "mode") then ffiutil.purgeDir(staging) end
 
-    local reader = Archiver.Reader:new()
-    if not reader:open(zip_path) then return false, "can't open the download" end
-    local list = {}
-    for entry in reader:iterate() do
-        list[#list + 1] = { path = entry.path, mode = entry.mode }
+    local okU, uerr = unpack_zip(zip_path, staging)
+    if not okU then
+        if lfs.attributes(staging, "mode") then pcall(ffiutil.purgeDir, staging) end
+        return false, uerr
     end
-    local files = 0
-    for _, entry in ipairs(list) do
-        local rel = entry.path:match("^kinda%.koplugin/(.*)$")
-        if rel and rel ~= "" and not rel:find("%.%.") then
-            local dest = staging .. "/" .. rel:gsub("/$", "")
-            if entry.mode == "directory" then
-                require("util").makePath(dest)
-            elseif entry.mode == "file" then
-                require("util").makePath(dest:match("^(.*)/[^/]+$"))
-                if not reader:extractToPath(entry.path, dest) then
-                    reader:close()
-                    return false, "can't unpack " .. rel
-                end
-                files = files + 1
-            end
-        end
-    end
-    reader:close()
-    if files == 0 or not lfs.attributes(staging .. "/main.lua", "mode") then
+    if not lfs.attributes(staging .. "/main.lua", "mode") then
         if lfs.attributes(staging, "mode") then ffiutil.purgeDir(staging) end
         return false, "the download isn't a Kinda release"
     end
@@ -174,7 +201,8 @@ local function download_and_install(release)
             info(T(_("The download failed: %1"), err))
             return
         end
-        local done, ierr = install(zip)
+        local okI, done, ierr = pcall(install, zip)
+        if not okI then done, ierr = false, tostring(done) end
         os.remove(zip)
         if not done then
             logger.warn("Kinda: update failed:", ierr)

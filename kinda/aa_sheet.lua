@@ -265,13 +265,19 @@ end
 local function set_alignment(ui, left)
     local st = ui.styletweak
     if not (st and st.onToggleStyleTweak) then return end
+    -- plain ids, toggled only when they differ: KOReader before 2026 takes no
+    -- {id, on} pairs (and would store the table itself as a tweak)
+    local function set(id, want)
+        local on = st.isTweakEnabled and st:isTweakEnabled(id) and true or false
+        if on ~= want then st:onToggleStyleTweak(id, nil, true) end
+    end
     if left then
-        st:onToggleStyleTweak({ "text_align_most_justify", false }, nil, true)
-        st:onToggleStyleTweak({ "text_align_all_justify", false }, nil, true)
-        st:onToggleStyleTweak({ "text_align_most_left", true }, nil, true)
+        set("text_align_most_justify", false)
+        set("text_align_all_justify", false)
+        set("text_align_most_left", true)
     else
-        st:onToggleStyleTweak({ "text_align_most_left", false }, nil, true)
-        st:onToggleStyleTweak({ "text_align_all_left", false }, nil, true)
+        set("text_align_most_left", false)
+        set("text_align_all_left", false)
     end
 end
 

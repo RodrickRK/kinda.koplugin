@@ -113,10 +113,15 @@ function M.hidden(path, name)
 end
 
 --- Is this FileChooser KOReader's file browser (the Library)?
---- Newer KOReader marks it with is_fm; 2026.07.1 only names it "filemanager".
+--- Newer KOReader marks it with is_fm; 2025.04 to 2026.07.1 name it "filemanager";
+--- 2024.x gives it filemanager = the FileManager (no other chooser has that).
 function M.is_library(chooser)
-    return chooser ~= nil and (chooser.is_fm == true or chooser.name == "filemanager")
+    return chooser ~= nil and (chooser.is_fm == true or chooser.name == "filemanager"
+        or chooser.filemanager ~= nil)
 end
+
+-- false when KOReader has no status filter of its own (before 2025.04)
+M.native_status_filter = nil
 
 -- ---------------------------------------------------------------- Library hook
 local installed = false
@@ -125,11 +130,28 @@ function M.install()
     local ok, FileChooser = pcall(require, "ui/widget/filechooser")
     if not (ok and FileChooser and FileChooser.show_file) then return end
     installed = true
+    -- Older KOReader has no status filter (ALL / READING / FINISHED): Kinda does it.
+    -- Checked before anything of Kinda's creates FileChooser.show_filter.
+    if M.native_status_filter == nil then
+        M.native_status_filter = FileChooser.show_filter ~= nil
+    end
+    local getStatus
+    if not M.native_status_filter then
+        local saved = G_reader_settings:readSetting("show_filter")
+        FileChooser.show_filter = type(saved) == "table" and saved or {}
+        local ok_u, fmu = pcall(require, "apps/filemanager/filemanagerutil")
+        getStatus = ok_u and fmu and fmu.getStatus
+    end
     local orig_show_file = FileChooser.show_file
     FileChooser.show_file = function(self, filename, fullpath)
         if not orig_show_file(self, filename, fullpath) then return false end
         -- only the file browser (Library), not path pickers or other choosers
-        if M.is_library(self) and M.hidden(fullpath, filename) then return false end
+        if not M.is_library(self) then return true end
+        if M.hidden(fullpath, filename) then return false end
+        if getStatus and fullpath then
+            local st = FileChooser.show_filter and FileChooser.show_filter.status
+            if type(st) == "table" and not st[getStatus(fullpath)] then return false end
+        end
         return true
     end
 end

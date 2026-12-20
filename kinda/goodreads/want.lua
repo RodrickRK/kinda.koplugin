@@ -71,7 +71,7 @@ function M.sync()
     if n_added > 0 then
         if not RC.coll[UP_NEXT] then RC:addCollection(UP_NEXT) end
         RC:addItemsMultiple(add, { [UP_NEXT] = true })
-        RC:write({ [UP_NEXT] = true })
+        require("kinda/compat").write_collections(RC)
     end
     -- keep the shelf for the wishlist
     local want = {}
@@ -265,7 +265,7 @@ local function show_results(w, dir, src, items)
                             ok_callback = function()
                                 pcall(function() require("kinda/store/ui").close() end)
                                 pcall(function() require("kinda/home").close() end)
-                                require("apps/filemanager/filemanagerutil").openFile(fm, path)
+                                require("kinda/compat").open_file(fm, path)
                             end,
                         })
                     end }

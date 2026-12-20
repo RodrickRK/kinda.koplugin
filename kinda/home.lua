@@ -51,8 +51,7 @@ M.close = close_home
 
 local function open_book(file)
     close_home()
-    local filemanagerutil = require("apps/filemanager/filemanagerutil")
-    filemanagerutil.openFile(fm(), file)
+    require("kinda/compat").open_file(fm(), file)
 end
 
 local function book_menu(file)

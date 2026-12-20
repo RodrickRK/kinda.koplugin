@@ -25,6 +25,15 @@ local SORT = {
     { key = "strcoll", label = _("File name") },
 }
 
+-- KOReader's sort orders: BookList.collates (2025.04 and later, with title,
+-- author and series), else FileChooser.collates
+local function available_collates()
+    local ok, BookList = pcall(require, "ui/widget/booklist")
+    if ok and type(BookList) == "table" and type(BookList.collates) == "table" then return BookList.collates end
+    local FileChooser = require("ui/widget/filechooser")
+    return type(FileChooser.collates) == "table" and FileChooser.collates or nil
+end
+
 local function height()
     return require("device").screen:scaleBySize(40)
 end
@@ -82,7 +91,7 @@ end
 -- FILTER / SORT: Kinda's drop-down card under the header row (✓ marks the current one)
 local function choose(title, items)
     local list = {}
-    for _, it in ipairs(items) do
+    for __, it in ipairs(items) do
         list[#list + 1] = { text = it.text .. (it.checked and "  ✓" or ""), run = it.callback }
     end
     local tb = header_tb
@@ -96,7 +105,7 @@ local function choose(title, items)
     local ButtonDialog = require("ui/widget/buttondialog")
     local dialog
     local buttons = {}
-    for _, it in ipairs(items) do
+    for __, it in ipairs(items) do
         table.insert(buttons, {{
             text = it.text .. (it.checked and "  ✓" or ""),
             align = "left",
@@ -111,18 +120,20 @@ local function show_filter()
     local in_colls = CT().active()
     local cur = current_status()
     local items = {{ text = _("All"), checked = cur == nil and not in_colls, callback = function() set_status(nil) end }}
-    for _, s in ipairs(STATUS) do
+    for __, s in ipairs(STATUS) do
         items[#items + 1] = { text = s.label, checked = cur == s.key and not in_colls,
                               callback = function() set_status(s.key) end }
     end
-    items[#items + 1] = { text = _("Collections"), checked = in_colls, callback = function()
-        local FileChooser = require("ui/widget/filechooser")
-        if FileChooser.show_filter and FileChooser.show_filter.status then -- collections show every book
-            FileChooser.show_filter.status = nil
-            G_reader_settings:saveSetting("show_filter", FileChooser.show_filter)
-        end
-        CT().show_list()
-    end }
+    if require("kinda/collections").supported() then
+        items[#items + 1] = { text = _("Collections"), checked = in_colls, callback = function()
+            local FileChooser = require("ui/widget/filechooser")
+            if FileChooser.show_filter and FileChooser.show_filter.status then -- collections show every book
+                FileChooser.show_filter.status = nil
+                G_reader_settings:saveSetting("show_filter", FileChooser.show_filter)
+            end
+            CT().show_list()
+        end }
+    end
     choose(_("Filter"), items)
 end
 
@@ -137,11 +148,14 @@ local function show_sort()
             Settings.set("collection_order", true); refresh()
         end }
     end
-    for _, s in ipairs(SORT) do
-        items[#items + 1] = { text = s.label, checked = cur == s.key and not coll_order, callback = function()
-            if in_one then Settings.set("collection_order", false) end
-            G_reader_settings:saveSetting("collate", s.key); refresh()
-        end }
+    local have = available_collates()
+    for __, s in ipairs(SORT) do
+        if not have or have[s.key] then
+            items[#items + 1] = { text = s.label, checked = cur == s.key and not coll_order, callback = function()
+                if in_one then Settings.set("collection_order", false) end
+                G_reader_settings:saveSetting("collate", s.key); refresh()
+            end }
+        end
     end
     items[#items + 1] = { text = _("Reverse order"), checked = G_reader_settings:isTrue("reverse_collate"),
         callback = function() G_reader_settings:flipNilOrFalse("reverse_collate"); refresh() end }
@@ -166,10 +180,14 @@ local function build(width)
     local pad = math.floor(Screen:getWidth() * 0.042) - Size.padding.small
     local in_colls = CT().active()
     local cur = current_status()
+    local CenterContainer = require("ui/widget/container/centercontainer")
     local function btn(text, bold, cb)
-        return Button:new{ text = text, text_font_face = "cfont", text_font_size = 17,
+        local b = Button:new{ text = text, text_font_face = "cfont", text_font_size = 17,
             text_font_bold = bold == true, bordersize = 0, radius = 0, padding = Size.padding.small,
             margin = 0, height = h, callback = cb }
+        -- older Button ignores height: keep the row h tall (no change where it doesn't)
+        local bs = b:getSize()
+        return CenterContainer:new{ dimen = Geom:new{ w = bs.w, h = math.max(h, bs.h) }, b }
     end
     local function sep()
         return TextWidget:new{ text = " | ", face = Font:getFace("cfont", 17), fgcolor = Blitbuffer.COLOR_DARK_GRAY }

@@ -71,7 +71,7 @@ end
 local function open_book(file)
     local FileManager = require("apps/filemanager/filemanager")
     pcall(function() require("kinda/home").close() end)
-    require("apps/filemanager/filemanagerutil").openFile(FileManager.instance, file)
+    require("kinda/compat").open_file(FileManager.instance, file)
 end
 
 local function show_results(q)

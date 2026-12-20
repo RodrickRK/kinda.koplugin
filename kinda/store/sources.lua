@@ -50,15 +50,26 @@ local DEFAULT_SERVERS = {
 }
 
 -- ------------------------------------------------------------ catalogue list
--- When KOReader's OPDS plugin is running, edit its live list (it saves it);
+-- When KOReader's OPDS plugin is running, edit its live list (it saves it).
+-- KOReader before 2025.03 keeps the list in its main settings ("opds_servers");
 -- otherwise read and write settings/opds.lua ourselves.
 local function opds_plugin()
     local FM = require("apps/filemanager/filemanager")
     local p = FM.instance and FM.instance.opds
-    if p and p.loadSettings then
-        local ok = pcall(p.loadSettings, p)
-        if ok and p.servers then return p end
+    if not p then return end
+    if p.loadSettings then -- 2026.07+ loads its list on demand
+        if not pcall(p.loadSettings, p) then return end
     end
+    if type(p.servers) == "table" then return p end
+end
+
+-- the old list: the OPDS browser holds the very table stored in G_reader_settings
+local function old_servers()
+    local ok, OPDSBrowser = pcall(require, "opdsbrowser")
+    if ok and type(OPDSBrowser) == "table" and type(rawget(OPDSBrowser, "opds_servers")) == "table" then
+        return OPDSBrowser.opds_servers
+    end
+    return G_reader_settings:readSetting("opds_servers")
 end
 
 local own_settings
@@ -66,6 +77,13 @@ local function store()
     local p = opds_plugin()
     if p then
         return p.servers, function() p.updated = true; pcall(p.onFlushSettings, p) end
+    end
+    local old = old_servers()
+    if type(old) == "table" then
+        return old, function()
+            G_reader_settings:saveSetting("opds_servers", old)
+            G_reader_settings:flush()
+        end
     end
     if not own_settings then
         own_settings = require("luasettings"):open(DataStorage:getSettingsDir() .. "/opds.lua")
@@ -212,6 +230,61 @@ local function plain(text)
     return (text:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- older KOReader leaves "Unknown Author" untranslated
+local function known(author)
+    if type(author) ~= "string" or author == "" or author == "Unknown Author" or author == _("Unknown Author") then
+        return nil
+    end
+    return author
+end
+
+-- search template in the catalogue's own address (a catalogue that only searches)
+local function url_template(server)
+    return server.url and server.url:find("%s", 1, true) and server.url or nil
+end
+
+-- Download synchronously with the catalogue's login. KOReader's own downloadFile
+-- changed signature three times (2024: name in its download folder, run a second
+-- later; 2025.04: no login), so Kinda does it itself.
+local function download_to(path, href, username, password)
+    local T = require("ffi/util").template
+    local util = require("util")
+    local scheme = require("socket.url").parse(href).scheme
+    if scheme ~= "http" and scheme ~= "https" then
+        return nil, T(_("Invalid protocol:\n%1"), tostring(scheme))
+    end
+    local f, ferr = io.open(path, "wb")
+    if not f then return nil, T(_("Could not save file to:\n%1\n%2"), path, tostring(ferr)) end
+    local http = require("socket.http")
+    local ltn12 = require("ltn12")
+    local socket = require("socket")
+    local socketutil = require("socketutil")
+    socketutil:set_timeout(socketutil.FILE_BLOCK_TIMEOUT, socketutil.FILE_TOTAL_TIMEOUT)
+    local ok, code, headers, status = pcall(function()
+        return socket.skip(1, http.request{
+            url = href,
+            headers = { ["Accept-Encoding"] = "identity" },
+            sink = ltn12.sink.file(f),
+            user = username,
+            password = password,
+        })
+    end)
+    socketutil:reset_timeout()
+    if ok and code == 200 then return path end
+    pcall(f.close, f) -- the sink closes it when the body ends; not after an error
+    util.removeFile(path)
+    if not ok then
+        logger.warn("Kinda store download:", code)
+        return nil, T(_("Could not save file to:\n%1\n%2"), path, tostring(code))
+    end
+    logger.dbg("Kinda store download failed:", href, status or code, headers)
+    local location = type(headers) == "table" and headers.location
+    if code == 302 and href:match("^https") and type(location) == "string" and location:match("^http[^s]") then
+        return nil, T(_("Insecure HTTPS → HTTP downgrade attempted by redirect from:\n\n'%1'\n\nto\n\n'%2'.\n\nPlease inform the server administrator that many clients disallow this because it could be a downgrade attack."), href, location)
+    end
+    return nil, T(_("Could not save file to:\n%1\n%2"), path, tostring(status or code or "network unreachable"))
+end
+
 local function opds_source(server, index)
     local src = { id = "opds:" .. (server.url or ""), title = server.title or server.url, kind = "opds",
         index = index, server = server }
@@ -222,9 +295,12 @@ local function opds_source(server, index)
         local items = {}
         for __, it in ipairs(item_table) do
             local formats = sorted_formats(it.acquisitions)
-            if it.acquisitions and #it.acquisitions > 0 and not it.url then
+            if it.searchable then
+                -- older KOReader lists search as a folder; use it as the search instead
+                if not b.search_url and type(it.url) == "string" then b.search_url = it.url end
+            elseif it.acquisitions and #it.acquisitions > 0 and not it.url then
                 items[#items + 1] = {
-                    title = it.title or it.text, author = it.author ~= _("Unknown Author") and it.author or nil,
+                    title = it.title or it.text, author = known(it.author),
                     summary = plain(it.content), cover_url = it.image or it.thumbnail,
                     thumb_url = it.thumbnail or it.image,
                     book = { formats = formats, title = it.title, author = it.author },
@@ -247,6 +323,11 @@ local function opds_source(server, index)
             hit = disk_read(key)
             if hit then page_cache[key] = hit end
         end
+        if not ref and url_template(server) then
+            -- nothing to browse, only search
+            src.search_url = server.url
+            return { title = title or src.title, items = {}, can_search = true }
+        end
         if hit then
             if not ref then src.search_url = hit.search_url end
             local p = copy_page(hit.page)
@@ -256,13 +337,14 @@ local function opds_source(server, index)
         local err
         if not b then b, err = browser_for(server) end
         if not b then return nil, err end
+        b.search_url = nil -- older KOReader never resets it
         local ok, item_table = pcall(b.genItemTableFromURL, b, ref or server.url)
         if not ok then
             logger.warn("Kinda store:", item_table)
             return nil, _("Couldn't open the catalogue.")
         end
-        if not ref then src.search_url = b.search_url end
         local page = page_from(item_table, title or src.title)
+        if not ref then src.search_url = b.search_url end
         -- the catalogue's own filters and sort orders (OPDS facets)
         if page and type(b.facet_groups) == "table" then
             local surl = require("socket.url")
@@ -292,6 +374,7 @@ local function opds_source(server, index)
     end
 
     function src.search(query)
+        if not src.search_url then src.search_url = url_template(server) end
         if not src.search_url then
             local p, err = src.browse(nil)
             if not p then return nil, err end
@@ -304,22 +387,16 @@ local function opds_source(server, index)
     end
 
     function src.download(book, dir, acq)
-        local err
-        if not b then b, err = browser_for(server) end
-        if not b then return nil, err end
         acq = acq or (book.formats and book.formats[1])
         if not acq then return nil, _("No format KOReader can open.") end
         local util = require("util")
         local name = book.title or _("Book")
-        if book.author and book.author ~= "" and book.author ~= _("Unknown Author") then
+        if known(book.author) then
             name = name .. " - " .. book.author:gsub(",.*$", "")
         end
         name = util.getSafeFilename(name, dir, 120) .. "." .. ext_for(acq)
         local path = dir .. "/" .. name
-        local ok, res = pcall(b.downloadFile, b, path, acq.href, server.username, server.password)
-        if ok and res then return path end
-        if not ok then logger.warn("Kinda store download:", res) end
-        return nil -- downloadFile has already shown why
+        return download_to(path, acq.href, server.username, server.password)
     end
 
     -- the folder downloads go into
