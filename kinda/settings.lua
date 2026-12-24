@@ -9,6 +9,7 @@ M.DEFAULTS = {
     toolbar         = true, -- Kindle-like reading toolbar (v0.4)
     control_centre  = true, -- swipe down from the top: Wi-Fi, dark mode, rotate, refresh
     control_centre_brightness = true, -- brightness slider inside Control Centre
+    home_back_exits = false, -- Back on Home leaves KOReader (e.g. to the Android launcher); off = Back does nothing, like a Kindle
     lock_screen     = true, -- clock, date and quote over the sleep screen (Kobo/Kindle)
     lock_screen_clock = true, -- show clock (time at sleep) on the lock screen overlay
     settings_page   = true, -- Kindle-like Settings list instead of KOReader's menu

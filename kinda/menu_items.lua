@@ -86,6 +86,7 @@ M.defs = {
     reader_gestures = function() return toggle("reader_gestures", _("Centre-tap menu and page-turn strip")) end,
     library_header = function() return toggle("library_header", _("Filter and sort header")) end,
     home = function() return toggle("home", _("Home screen")) end,
+    home_back_exits = function() return toggle("home_back_exits", _("Home: Back button exits KOReader"), true) end,
     navbar = function() return toggle("navbar", _("Bottom bar (Home, book cover, Library)")) end,
     toolbar = function() return toggle("toolbar", _("Reading toolbar (centre tap)")) end,
     store = function() return toggle("store", _("Store (cart beside the search box)")) end,
@@ -160,7 +161,7 @@ function M.tools_menu()
         end
     end
     add("home_folder"); add("library_folders", true)
-    for __, n in ipairs({ "reader_gestures", "library_header", "home", "navbar", "toolbar", "store",
+    for __, n in ipairs({ "reader_gestures", "library_header", "home", "home_back_exits", "navbar", "toolbar", "store",
             "store_zlibrary", "store_annas", "book_menu", "library_flat", "library_collections_in_all",
             "library_covers_fill", "hide_helper_files", "hide_dictionaries", "same_layout", "kindle_font",
             "before_you_go", "settings_page", "control_centre", "control_centre_brightness",

@@ -83,7 +83,7 @@ local CATEGORIES = {
     { key = "library", title = _("Home and Library"), icon = "appbar.filebrowser",
       summary = _("Folders, collections, covers"),
       parts = {
-          { h = _("HOME") }, "kinda:home", "kinda:navbar",
+          { h = _("HOME") }, "kinda:home", "kinda:home_back_exits", "kinda:navbar",
           { h = _("LIBRARY") }, "kinda:library_folders", "kinda:library_flat",
           "kinda:library_collections_in_all", "kinda:library_header", "kinda:book_menu",
           "filemanager_display_mode",
